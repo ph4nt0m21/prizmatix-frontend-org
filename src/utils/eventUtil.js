@@ -872,7 +872,7 @@ export const mapStepTicketToApiPayload = (ticket, timezone) => {
       ? 0
       : ticket.quantity === "No Limit"
         ? 0
-        : Math.max(0, parseInt(ticket.quantity, 10) - soldCount),
+        : parseInt(ticket.quantity, 10) - soldCount,
     maxPurchasePerOrder: isDonation
       ? null
       : ticket.maxPurchaseAmount
@@ -1572,23 +1572,49 @@ export const pickTicketFigures = (ticket) =>
 export const normalizeTicketName = (name) =>
   String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
 
+/** Sold ticket types keep their name, so a clash between two of them can't be fixed (older events). */
+const isNameLocked = (ticket) => Number(ticket?.soldCount) > 0;
+
+/** True when tickets a and b share a name and at least one of them can still be renamed. */
+const namesClash = (a, b) => {
+  const key = normalizeTicketName(a?.name);
+  return Boolean(key) && key === normalizeTicketName(b?.name) && !(isNameLocked(a) && isNameLocked(b));
+};
+
 /** The first name used by more than one ticket type in the list, or null. */
 export const findDuplicateTicketName = (tickets = []) => {
-  const seen = new Set();
-  for (const t of tickets) {
-    const key = normalizeTicketName(t?.name);
-    if (!key) continue;
-    if (seen.has(key)) return String(t.name).trim();
-    seen.add(key);
+  for (let i = 1; i < tickets.length; i += 1) {
+    for (let j = 0; j < i; j += 1) {
+      if (namesClash(tickets[i], tickets[j])) return String(tickets[i].name).trim();
+    }
   }
   return null;
 };
 
-/** True when another ticket type in the list already has this ticket's name. */
-export const hasDuplicateTicketName = (tickets = [], index) => {
-  const key = normalizeTicketName(tickets[index]?.name);
-  return Boolean(key) && tickets.some((t, i) => i !== index && normalizeTicketName(t?.name) === key);
-};
+/** True when this ticket can be renamed and another ticket type already has its name. */
+export const hasDuplicateTicketName = (tickets = [], index) =>
+  !isNameLocked(tickets[index]) &&
+  tickets.some((t, i) => i !== index && namesClash(tickets[index], t));
+
+/** Places a ticket type already holds (issued, refunded or in checkout); its total can't go below this. */
+const placesTaken = (ticket) => (Number.isFinite(Number(ticket?.soldCount)) ? Number(ticket.soldCount) : 0);
+
+/** True when the total typed for a limited ticket type is below the places it already holds. */
+export const isQuantityBelowTaken = (ticket) =>
+  placesTaken(ticket) > 0 &&
+  ticket?.quantity !== "No Limit" &&
+  ticket?.quantity !== "" &&
+  ticket?.quantity != null &&
+  Number(ticket.quantity) < placesTaken(ticket);
+
+/** The first ticket type whose total is below what it already holds, or null. */
+export const findQuantityBelowTaken = (tickets = []) => tickets.find(isQuantityBelowTaken) || null;
+
+export const quantityBelowTakenMessage = (ticket) =>
+  `The quantity of \u201c${String(ticket?.name || "").trim()}\u201d can\u2019t be lower than the ${placesTaken(ticket)} tickets already sold or reserved. You can increase it.`;
+
+export const quantityBelowTakenNote = (ticket) =>
+  `Can\u2019t be lower than ${placesTaken(ticket)} (already sold or reserved).`;
 
 /** "VIP (Copy)", then "VIP (Copy 2)", ... — never a name already in the list. */
 export const uniqueCopyName = (name, tickets = []) => {

@@ -10,8 +10,11 @@ import {
   describeTicketFigures,
   duplicateTicketNameMessage,
   hasDuplicateTicketName,
+  isQuantityBelowTaken,
+  quantityBelowTakenNote,
   SOLD_TICKET_DELETE_MESSAGE,
   SOLD_TICKET_LOCK_MESSAGE,
+  TICKET_FIGURE_FIELDS,
   uniqueCopyName,
 } from '../../../utils/eventUtil';
 
@@ -235,12 +238,6 @@ const TicketsStep = ({
     const updatedTickets = [...tickets];
     const ticket = updatedTickets[index];
 
-    if (name === 'quantity') {
-      const soldCount = ticket.soldCount || 0;
-      if (value !== '' && Number(value) < soldCount) {
-        return; // never allow the total to drop below tickets already sold
-      }
-    }
     if ((name === 'name' || name === 'price') && ticket.soldCount > 0) {
       return; // locked once sales begin
     }
@@ -259,7 +256,9 @@ const TicketsStep = ({
     }
     ticketToDuplicate.name = uniqueCopyName(ticketToDuplicate.name, tickets);
     delete ticketToDuplicate.id;
+    // A copy is a new ticket type: nothing sold yet.
     ticketToDuplicate.soldCount = 0;
+    TICKET_FIGURE_FIELDS.forEach((field) => delete ticketToDuplicate[field]);
 
     const updatedTickets = [...tickets];
     updatedTickets.splice(index + 1, 0, ticketToDuplicate);
@@ -306,6 +305,11 @@ const TicketsStep = ({
             onChange={(e) => handleTicketRowChange(e, index)}
             placeholder="Quantity"
           />
+          {isQuantityBelowTaken(ticket) && (
+            <span className={styles.nameWarning} role="alert">
+              {quantityBelowTakenNote(ticket)}
+            </span>
+          )}
           {(() => {
             const figures = describeTicketFigures(ticket);
             return figures && (

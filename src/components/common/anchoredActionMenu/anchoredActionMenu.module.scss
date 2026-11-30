@@ -31,7 +31,12 @@
   font-size: 14px;
   color: #333333;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background-color: #f3f4f6;
+  }
+
+  &:disabled {
+    color: #9ca3af;
+    cursor: not-allowed;
   }
 }

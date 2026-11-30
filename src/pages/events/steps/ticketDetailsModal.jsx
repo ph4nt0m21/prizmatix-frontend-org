@@ -5,6 +5,7 @@ import 'react-datepicker/dist/react-datepicker.css'; // IMPORTED
 import styles from './ticketDetailsModal.module.scss';
 import OptionalLabel from '../../../components/common/optionalLabel/optionalLabel';
 import { wallClockToPickerDate as combineDateAndTime, pickerDateToWallClock } from '../../../utils/datetimeUtil';
+import { isQuantityBelowTaken, quantityBelowTakenNote } from '../../../utils/eventUtil';
 
 /**
  * TicketDetailsModal component for creating and editing tickets
@@ -77,9 +78,6 @@ const TicketDetailsModal = ({
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
     const soldCount = localTicket.soldCount || 0;
-    if (name === 'quantity' && value !== '' && Number(value) < soldCount) {
-      return; // never allow the total to drop below tickets already sold
-    }
     if ((name === 'name' || name === 'price') && soldCount > 0) {
       return; // locked once sales begin
     }
@@ -328,6 +326,11 @@ const TicketDetailsModal = ({
                           <div className={styles.noLimitText}>
                             No limit on the number of tickets
                           </div>
+                        )}
+                        {quantityType === 'limited' && isQuantityBelowTaken(localTicket) && (
+                          <p className={styles.fieldError} role="alert">
+                            {quantityBelowTakenNote(localTicket)}
+                          </p>
                         )}
                       </div>
                     </div>

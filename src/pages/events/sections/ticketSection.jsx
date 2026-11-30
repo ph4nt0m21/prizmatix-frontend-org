@@ -18,6 +18,8 @@ import {
   pickTicketFigures,
   duplicateTicketNameMessage,
   findDuplicateTicketName,
+  findQuantityBelowTaken,
+  quantityBelowTakenMessage,
 } from "../../../utils/eventUtil";
 import {
   mapApiDateTimeToFormDateTime,
@@ -184,15 +186,27 @@ const TicketSection = ({ onCommitSuccess = () => {} }) => {
     return "Please complete valid ticket details before saving.";
   };
 
+  // The section's error sits above the ticket list, out of view of the Save button, so a
+  // refused save is also shown as a toast.
+  const failSave = (message) => {
+    setError(message);
+    toast.error(message);
+  };
+
   const onTicketsCommit = async (ticketsOverride = null) => {
     const ticketsToSave = ticketsOverride || eventData.tickets;
     const duplicateName = findDuplicateTicketName(ticketsToSave);
     if (duplicateName) {
-      setError(duplicateTicketNameMessage(duplicateName));
+      failSave(duplicateTicketNameMessage(duplicateName));
+      return false;
+    }
+    const quantityTooLow = findQuantityBelowTaken(ticketsToSave);
+    if (quantityTooLow) {
+      failSave(quantityBelowTakenMessage(quantityTooLow));
       return false;
     }
     if (ticketsToSave.length > 0 && !validateTickets(ticketsToSave)) {
-      setError(getValidationErrorMessage(ticketsToSave));
+      failSave(getValidationErrorMessage(ticketsToSave));
       return false;
     }
 
@@ -245,7 +259,7 @@ const TicketSection = ({ onCommitSuccess = () => {} }) => {
       return savedTickets;
     } catch (err) {
       console.error("Failed to save ticket:", err);
-      setError(
+      failSave(
         err.response?.data?.message || "Failed to save ticket. Please check your input."
       );
       return false;

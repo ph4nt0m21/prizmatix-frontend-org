@@ -146,6 +146,29 @@
 }
 
 // Success message styling
+.errorMessage {
+  background-color: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  color: #991b1b;
+  padding: 12px 40px 12px 16px;
+  margin: 16px;
+  position: relative;
+
+  .dismissButton {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: none;
+    border: none;
+    color: #991b1b;
+    cursor: pointer;
+    font-size: 16px;
+    padding: 4px;
+    line-height: 1;
+  }
+}
+
 .successMessage {
   background-color: #d1fae5;
   border: 1px solid #6ee7b7;

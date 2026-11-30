@@ -57,6 +57,8 @@ import {
   buildDiscountValidityInstants,
   duplicateTicketNameMessage,
   findDuplicateTicketName,
+  findQuantityBelowTaken,
+  quantityBelowTakenMessage,
 } from "../../utils/eventUtil";
 import {
   mapApiDateTimeToFormDateTime,
@@ -184,6 +186,10 @@ const CreateEventPage = () => {
 
   // Error state
   const [error, setError] = useState(null);
+  // A message belongs to the step it came from.
+  useEffect(() => {
+    setError(null);
+  }, [currentStep]);
 
   useEffect(() => {
     setEventCreationStatusLoaded(!eventId);
@@ -858,6 +864,11 @@ const validateDiscountCodes = () =>
     const duplicateName = findDuplicateTicketName(ticketsToSave);
     if (duplicateName) {
       setError(duplicateTicketNameMessage(duplicateName));
+      return false;
+    }
+    const quantityTooLow = findQuantityBelowTaken(ticketsToSave);
+    if (quantityTooLow) {
+      setError(quantityBelowTakenMessage(quantityTooLow));
       return false;
     }
 
@@ -1685,7 +1696,19 @@ const validateDiscountCodes = () =>
           toggleMobileSidebar={toggleMobileSidebar}
         />
         <div className={styles.mainContent}>
-          {successMessage && (
+          {error && (
+            <div className={styles.errorMessage} role="alert">
+              {error}
+              <button
+                className={styles.dismissButton}
+                onClick={() => setError(null)}
+                aria-label="Dismiss"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+          {successMessage && !error && (
             <div className={styles.successMessage}>
               {successMessage}
               <button
