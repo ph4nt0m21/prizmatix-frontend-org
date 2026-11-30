@@ -343,7 +343,7 @@ const EventsPage = () => {
                 <tr>
                   <th>Event</th>
                   <th>Status</th>
-                  <th>Sold</th>
+                  <th>Issued</th>
                   <th>Gross</th>
                   <th>Date</th>
                   <th></th>
@@ -501,7 +501,7 @@ const EventsPage = () => {
                     </div>
                     <div className={styles.cardStats}>
                       <div className={styles.cardStat}>
-                        <span className={styles.cardStatLabel}>Sold</span>
+                        <span className={styles.cardStatLabel}>Issued</span>
                         <span className={styles.cardStatValue}>{formatTicketSales(event)}</span>
                         <div className={styles.salesProgress}>
                           <div

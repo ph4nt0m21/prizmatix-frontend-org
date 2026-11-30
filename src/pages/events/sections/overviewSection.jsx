@@ -261,6 +261,16 @@ const OverviewSection = ({ dashboardData, eventData, onViewAllOrders }) => {
                 ></div>
               </div>
             )}
+            {Number.isFinite(dashboardData.ticketsSold) && (
+              <p className={styles.statHint}>
+                {[
+                  `${dashboardData.ticketsSold} sold`,
+                  dashboardData.complimentaryEntries > 0 && `${dashboardData.complimentaryEntries} complimentary`,
+                  dashboardData.ticketsInCheckout > 0 && `${dashboardData.ticketsInCheckout} in checkout`,
+                  dashboardData.ticketsRefunded > 0 && `${dashboardData.ticketsRefunded} refunded`,
+                ].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </div>
           <div className={styles.statCard}>
             <p className={styles.statTitle}>Orders</p>

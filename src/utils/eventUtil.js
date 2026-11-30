@@ -808,6 +808,7 @@ export const mapTicketStructureToStepTicket = (ticket = {}, timezone) => {
     name: ticket.name || "",
     price: ticket.price ?? "",
     soldCount,
+    ...pickTicketFigures(ticket),
     // ticketCapacity from the API is the live *remaining* count (decremented on every
     // sale) — the organiser-facing "quantity" is the total ever configured, so it's
     // remaining + sold. Converted back to remaining in mapStepTicketToApiPayload.
@@ -1540,3 +1541,29 @@ export const getManagePublishGate = ({
 
   return { canPublish: false, blockers: unique, isPublishedLive: false };
 };
+
+/**
+ * People-facing figures for a ticket type, matching the dashboard's Tickets Issued:
+ * "Issued: 99" plus e.g. "incl. 3 complimentary · 12 in checkout · 1 refunded".
+ * soldCount is places taken for capacity maths, not a sales figure. Null when nothing to show.
+ */
+export const describeTicketFigures = (ticket) => {
+  if (!ticket) return null;
+  if (!Number.isFinite(ticket.issuedCount)) {
+    // API without the breakdown yet.
+    return ticket.soldCount > 0 ? { primary: `Sold: ${ticket.soldCount}`, detail: "" } : null;
+  }
+  const parts = [];
+  if (ticket.complimentaryCount > 0) parts.push(`incl. ${ticket.complimentaryCount} complimentary`);
+  if (ticket.inCheckoutCount > 0) parts.push(`${ticket.inCheckoutCount} in checkout`);
+  if (ticket.refundedCount > 0) parts.push(`${ticket.refundedCount} refunded`);
+  if (ticket.issuedCount === 0 && parts.length === 0) return null;
+  return { primary: `Issued: ${ticket.issuedCount}`, detail: parts.join(" · ") };
+};
+
+/** The breakdown fields of an API ticket type, copied as-is (undefined when absent). */
+export const TICKET_FIGURE_FIELDS = ["paidCount", "complimentaryCount", "issuedCount", "refundedCount", "inCheckoutCount"];
+export const pickTicketFigures = (ticket) =>
+  Object.fromEntries(
+    TICKET_FIGURE_FIELDS.filter((k) => Number.isFinite(ticket?.[k])).map((k) => [k, ticket[k]])
+  );
