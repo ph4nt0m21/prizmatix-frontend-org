@@ -94,7 +94,8 @@ const EventsPage = () => {
             const dashboardResponse = await GetEventDashboardAPI(event.id);
             const totalTicketsIssued = dashboardResponse.data?.totalTicketsIssued || 0;
             const totalTicketCapacity = dashboardResponse.data?.totalTicketCapacity || 0;
-            const revenue = dashboardResponse.data?.revenue || 0;
+            // "Gross" column: ticket value after refunds, before fees (revenue is the organiser's net).
+            const revenue = dashboardResponse.data?.grossTicketSales ?? dashboardResponse.data?.revenue ?? 0;
 
             return {
               ...event,
@@ -267,9 +268,9 @@ const EventsPage = () => {
 
   const calculateGrossRevenue = (event) => {
     const revenue = event.revenue || 0;
-    return revenue.toLocaleString('en-US', {
+    return revenue.toLocaleString('en-NZ', {
       style: 'currency',
-      currency: 'USD',
+      currency: 'NZD',
     });
   };
 

@@ -58,7 +58,7 @@ const TicketsSoldIcon = () => (
 );
 
 const formatCurrency = (amount = 0) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(amount));
+  new Intl.NumberFormat('en-NZ', { style: 'currency', currency: 'NZD' }).format(Number(amount));
 
 const GRANULARITY_OPTIONS = [
   { value: 'DAILY', label: 'Daily' },
