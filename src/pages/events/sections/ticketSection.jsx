@@ -16,6 +16,8 @@ import {
   mapTicketStructureToStepTicket,
   mapStepTicketToApiPayload,
   pickTicketFigures,
+  duplicateTicketNameMessage,
+  findDuplicateTicketName,
 } from "../../../utils/eventUtil";
 import {
   mapApiDateTimeToFormDateTime,
@@ -184,6 +186,11 @@ const TicketSection = ({ onCommitSuccess = () => {} }) => {
 
   const onTicketsCommit = async (ticketsOverride = null) => {
     const ticketsToSave = ticketsOverride || eventData.tickets;
+    const duplicateName = findDuplicateTicketName(ticketsToSave);
+    if (duplicateName) {
+      setError(duplicateTicketNameMessage(duplicateName));
+      return false;
+    }
     if (ticketsToSave.length > 0 && !validateTickets(ticketsToSave)) {
       setError(getValidationErrorMessage(ticketsToSave));
       return false;

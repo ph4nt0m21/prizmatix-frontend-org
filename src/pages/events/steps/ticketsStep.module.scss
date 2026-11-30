@@ -722,3 +722,27 @@ $donation-grid-columns:
     height: 44px;
   }
 }
+
+.nameWarning {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #b45309;
+}
+
+.lockNote {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.menuNote {
+  margin: 0;
+  padding: 4px 12px 8px;
+  max-width: 220px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #6b7280;
+}

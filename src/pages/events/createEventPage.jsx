@@ -55,6 +55,8 @@ import {
   validateDiscountCodesList,
   mapApiDiscountToStepDiscount,
   buildDiscountValidityInstants,
+  duplicateTicketNameMessage,
+  findDuplicateTicketName,
 } from "../../utils/eventUtil";
 import {
   mapApiDateTimeToFormDateTime,
@@ -853,6 +855,12 @@ const validateDiscountCodes = () =>
       return false;
     }
 
+    const duplicateName = findDuplicateTicketName(ticketsToSave);
+    if (duplicateName) {
+      setError(duplicateTicketNameMessage(duplicateName));
+      return false;
+    }
+
     const { invalidTickets, invalidDonations } = getInvalidTicketItems(ticketsToSave);
     if (invalidTickets.length > 0 || invalidDonations.length > 0) {
       if (invalidDonations.length > 0 && invalidTickets.length === 0) {
@@ -1423,7 +1431,8 @@ const validateDiscountCodes = () =>
       }
     } catch (error) {
       console.error("Error in handleNextStep:", error);
-      setError("An unexpected error occurred. Please try again.");
+      // Show the server's reason when there is one (e.g. a sold ticket type can't be deleted).
+      setError(error.response?.data?.message || "An unexpected error occurred. Please try again.");
     } finally {
       setIsLoading((prev) => ({ ...prev, saveEvent: false }));
     }

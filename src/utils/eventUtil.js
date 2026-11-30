@@ -1567,3 +1567,46 @@ export const pickTicketFigures = (ticket) =>
   Object.fromEntries(
     TICKET_FIGURE_FIELDS.filter((k) => Number.isFinite(ticket?.[k])).map((k) => [k, ticket[k]])
   );
+
+/** Ticket names are compared ignoring case and extra spaces, the same way the server does. */
+export const normalizeTicketName = (name) =>
+  String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The first name used by more than one ticket type in the list, or null. */
+export const findDuplicateTicketName = (tickets = []) => {
+  const seen = new Set();
+  for (const t of tickets) {
+    const key = normalizeTicketName(t?.name);
+    if (!key) continue;
+    if (seen.has(key)) return String(t.name).trim();
+    seen.add(key);
+  }
+  return null;
+};
+
+/** True when another ticket type in the list already has this ticket's name. */
+export const hasDuplicateTicketName = (tickets = [], index) => {
+  const key = normalizeTicketName(tickets[index]?.name);
+  return Boolean(key) && tickets.some((t, i) => i !== index && normalizeTicketName(t?.name) === key);
+};
+
+/** "VIP (Copy)", then "VIP (Copy 2)", ... — never a name already in the list. */
+export const uniqueCopyName = (name, tickets = []) => {
+  const base = String(name || "").trim();
+  if (!base) return "";
+  const taken = new Set(tickets.map((t) => normalizeTicketName(t?.name)));
+  let candidate = `${base} (Copy)`;
+  for (let n = 2; taken.has(normalizeTicketName(candidate)); n += 1) {
+    candidate = `${base} (Copy ${n})`;
+  }
+  return candidate;
+};
+
+export const duplicateTicketNameMessage = (name) =>
+  `Another ticket type is already called \u201c${name}\u201d. Give each ticket type a different name so buyers and reports can tell them apart.`;
+
+export const SOLD_TICKET_LOCK_MESSAGE =
+  "Tickets have been sold, so the name and price are locked and the quantity can only go up.";
+
+export const SOLD_TICKET_DELETE_MESSAGE =
+  "Can\u2019t delete: tickets have been sold. Pause sales or mark it as sold out instead.";
