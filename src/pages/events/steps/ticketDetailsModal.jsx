@@ -293,7 +293,7 @@ const TicketDetailsModal = ({
                       </label>
                       {localTicket.soldCount > 0 && (
                         <p className={styles.formHelper}>
-                          Sold: {localTicket.soldCount}. Total can be increased but never reduced below this.
+                          {localTicket.soldCount} places taken (tickets issued, refunded or held in checkout). The total can go up but never below this.
                         </p>
                       )}
                       <div className={styles.quantityToggle}>

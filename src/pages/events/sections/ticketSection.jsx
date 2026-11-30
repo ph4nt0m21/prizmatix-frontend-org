@@ -15,6 +15,9 @@ import {
 import {
   mapTicketStructureToStepTicket,
   mapStepTicketToApiPayload,
+  pickTicketFigures,
+  duplicateTicketNameMessage,
+  findDuplicateTicketName,
 } from "../../../utils/eventUtil";
 import {
   mapApiDateTimeToFormDateTime,
@@ -71,7 +74,7 @@ const TicketSection = ({ onCommitSuccess = () => {} }) => {
 
   // After a complimentary issue/revoke, capacity moved server-side. The editor saves
   // remaining = total − soldCount, so a stale soldCount would write the reserved places
-  // back on the next "Save changes". Patch only soldCount, keeping any unsaved edits.
+  // back on the next "Save changes". Patch only the counts, keeping any unsaved edits.
   const refreshSoldCounts = async () => {
     try {
       const res = await GetEventTicketStructuresAPI(eventId);
@@ -80,7 +83,9 @@ const TicketSection = ({ onCommitSuccess = () => {} }) => {
         ...prev,
         tickets: (prev.tickets || []).map((t) => {
           const fresh = t.id ? byId.get(t.id) : null;
-          return fresh && Number.isFinite(fresh.soldCount) ? { ...t, soldCount: fresh.soldCount } : t;
+          return fresh && Number.isFinite(fresh.soldCount)
+            ? { ...t, soldCount: fresh.soldCount, ...pickTicketFigures(fresh) }
+            : t;
         }),
       }));
     } catch (err) {
@@ -181,6 +186,11 @@ const TicketSection = ({ onCommitSuccess = () => {} }) => {
 
   const onTicketsCommit = async (ticketsOverride = null) => {
     const ticketsToSave = ticketsOverride || eventData.tickets;
+    const duplicateName = findDuplicateTicketName(ticketsToSave);
+    if (duplicateName) {
+      setError(duplicateTicketNameMessage(duplicateName));
+      return false;
+    }
     if (ticketsToSave.length > 0 && !validateTickets(ticketsToSave)) {
       setError(getValidationErrorMessage(ticketsToSave));
       return false;

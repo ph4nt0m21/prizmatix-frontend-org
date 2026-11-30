@@ -808,6 +808,7 @@ export const mapTicketStructureToStepTicket = (ticket = {}, timezone) => {
     name: ticket.name || "",
     price: ticket.price ?? "",
     soldCount,
+    ...pickTicketFigures(ticket),
     // ticketCapacity from the API is the live *remaining* count (decremented on every
     // sale) — the organiser-facing "quantity" is the total ever configured, so it's
     // remaining + sold. Converted back to remaining in mapStepTicketToApiPayload.
@@ -1540,3 +1541,72 @@ export const getManagePublishGate = ({
 
   return { canPublish: false, blockers: unique, isPublishedLive: false };
 };
+
+/**
+ * People-facing figures for a ticket type, matching the dashboard's Tickets Issued:
+ * "Issued: 99" plus e.g. "incl. 3 complimentary · 12 in checkout · 1 refunded".
+ * soldCount is places taken for capacity maths, not a sales figure. Null when nothing to show.
+ */
+export const describeTicketFigures = (ticket) => {
+  if (!ticket) return null;
+  if (!Number.isFinite(ticket.issuedCount)) {
+    // API without the breakdown yet.
+    return ticket.soldCount > 0 ? { primary: `Sold: ${ticket.soldCount}`, detail: "" } : null;
+  }
+  const parts = [];
+  if (ticket.complimentaryCount > 0) parts.push(`incl. ${ticket.complimentaryCount} complimentary`);
+  if (ticket.inCheckoutCount > 0) parts.push(`${ticket.inCheckoutCount} in checkout`);
+  if (ticket.refundedCount > 0) parts.push(`${ticket.refundedCount} refunded`);
+  if (ticket.issuedCount === 0 && parts.length === 0) return null;
+  return { primary: `Issued: ${ticket.issuedCount}`, detail: parts.join(" · ") };
+};
+
+/** The breakdown fields of an API ticket type, copied as-is (undefined when absent). */
+export const TICKET_FIGURE_FIELDS = ["paidCount", "complimentaryCount", "issuedCount", "refundedCount", "inCheckoutCount"];
+export const pickTicketFigures = (ticket) =>
+  Object.fromEntries(
+    TICKET_FIGURE_FIELDS.filter((k) => Number.isFinite(ticket?.[k])).map((k) => [k, ticket[k]])
+  );
+
+/** Ticket names are compared ignoring case and extra spaces, the same way the server does. */
+export const normalizeTicketName = (name) =>
+  String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The first name used by more than one ticket type in the list, or null. */
+export const findDuplicateTicketName = (tickets = []) => {
+  const seen = new Set();
+  for (const t of tickets) {
+    const key = normalizeTicketName(t?.name);
+    if (!key) continue;
+    if (seen.has(key)) return String(t.name).trim();
+    seen.add(key);
+  }
+  return null;
+};
+
+/** True when another ticket type in the list already has this ticket's name. */
+export const hasDuplicateTicketName = (tickets = [], index) => {
+  const key = normalizeTicketName(tickets[index]?.name);
+  return Boolean(key) && tickets.some((t, i) => i !== index && normalizeTicketName(t?.name) === key);
+};
+
+/** "VIP (Copy)", then "VIP (Copy 2)", ... — never a name already in the list. */
+export const uniqueCopyName = (name, tickets = []) => {
+  const base = String(name || "").trim();
+  if (!base) return "";
+  const taken = new Set(tickets.map((t) => normalizeTicketName(t?.name)));
+  let candidate = `${base} (Copy)`;
+  for (let n = 2; taken.has(normalizeTicketName(candidate)); n += 1) {
+    candidate = `${base} (Copy ${n})`;
+  }
+  return candidate;
+};
+
+export const duplicateTicketNameMessage = (name) =>
+  `Another ticket type is already called \u201c${name}\u201d. Give each ticket type a different name so buyers and reports can tell them apart.`;
+
+export const SOLD_TICKET_LOCK_MESSAGE =
+  "Tickets have been sold, so the name and price are locked and the quantity can only go up.";
+
+export const SOLD_TICKET_DELETE_MESSAGE =
+  "Can\u2019t delete: tickets have been sold. Pause sales or mark it as sold out instead.";

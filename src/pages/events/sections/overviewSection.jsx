@@ -154,9 +154,9 @@ const OverviewSection = ({ dashboardData, eventData, onViewAllOrders }) => {
         enabled: true,
         custom: function ({ series, seriesIndex, dataPointIndex, w }) {
           const value = series[seriesIndex][dataPointIndex];
-          const formattedValue = new Intl.NumberFormat('en-US', {
+          const formattedValue = new Intl.NumberFormat('en-NZ', {
             style: 'currency',
-            currency: 'USD',
+            currency: 'NZD',
           }).format(value);
           const label = w.globals?.categoryLabels?.[dataPointIndex] ?? '';
           const title = label
@@ -198,7 +198,7 @@ const OverviewSection = ({ dashboardData, eventData, onViewAllOrders }) => {
   
   // --- Helper Functions & Constants (can be defined after the early return) ---
   const formatCurrency = (amount = 0) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+    return new Intl.NumberFormat('en-NZ', { style: 'currency', currency: 'NZD' }).format(amount);
   };
   
   const formatDate = (dateString) => {
@@ -260,6 +260,16 @@ const OverviewSection = ({ dashboardData, eventData, onViewAllOrders }) => {
                   }}
                 ></div>
               </div>
+            )}
+            {Number.isFinite(dashboardData.ticketsSold) && (
+              <p className={styles.statHint}>
+                {[
+                  `${dashboardData.ticketsSold} sold`,
+                  dashboardData.complimentaryEntries > 0 && `${dashboardData.complimentaryEntries} complimentary`,
+                  dashboardData.ticketsInCheckout > 0 && `${dashboardData.ticketsInCheckout} in checkout`,
+                  dashboardData.ticketsRefunded > 0 && `${dashboardData.ticketsRefunded} refunded`,
+                ].filter(Boolean).join(' · ')}
+              </p>
             )}
           </div>
           <div className={styles.statCard}>
