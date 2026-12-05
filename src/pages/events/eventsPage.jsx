@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { GetAllOrganizationEventsAPI, DeleteEventAPI, RestoreEventAPI, GetEventStatusAPI, GetEventDashboardAPI } from '../../services/allApis';
 import LoadingSpinner from '../../components/common/loadingSpinner/loadingSpinner';
 import EventHeaderNav from '../../pages/events/components/eventHeaderNav'; // Adjust path if necessary
+import EventLinkQrModal from './components/eventLinkQrModal';
 import styles from './eventsPage.module.scss';
 import { getUserData } from '../../utils/authUtil';
 import { copyPublicEventLink } from '../../utils/eventLinkUtil';
@@ -28,6 +29,7 @@ const EventsPage = () => {
   const [openMenuId, setOpenMenuId] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [eventToDelete, setEventToDelete] = useState(null);
+  const [qrEvent, setQrEvent] = useState(null);
 
   const filterOptions = ['All Events', 'Live Events', 'Drafts', 'Paused', 'Archive', 'Deleted'];
   const userId = Cookies.get('userId');
@@ -217,6 +219,12 @@ const EventsPage = () => {
       console.error('Failed to copy event link:', err);
       toast.error('Could not copy event link');
     }
+    setOpenMenuId(null);
+  };
+
+  const handleOpenQrCode = (e, event) => {
+    e.stopPropagation();
+    setQrEvent(event);
     setOpenMenuId(null);
   };
 
@@ -428,6 +436,7 @@ const EventsPage = () => {
                                   ) : (
                                     <>
                                       <button onClick={(e) => handleCopyEventLink(e, event)}>Copy event link</button>
+                                      <button onClick={(e) => handleOpenQrCode(e, event)}>Event QR Code</button>
                                       <button onClick={(e) => handleEditEvent(e, event.id)}>Edit</button>
                                       <button onClick={(e) => handleDeleteClick(e, event)} className={styles.deleteAction}>Delete</button>
                                     </>
@@ -491,6 +500,7 @@ const EventsPage = () => {
                               ) : (
                                 <>
                                   <button onClick={(e) => handleCopyEventLink(e, event)}>Copy event link</button>
+                                  <button onClick={(e) => handleOpenQrCode(e, event)}>Event QR Code</button>
                                   <button onClick={(e) => handleEditEvent(e, event.id)}>Edit</button>
                                   <button onClick={(e) => handleDeleteClick(e, event)} className={styles.deleteAction}>Delete</button>
                                 </>
@@ -553,6 +563,15 @@ const EventsPage = () => {
           </div>
         )}
       </div>
+      {/* Same modal as the event page, so both places show the same QR code. */}
+      <EventLinkQrModal
+        isOpen={Boolean(qrEvent)}
+        onClose={() => setQrEvent(null)}
+        eventId={qrEvent?.id}
+        eventSlug={qrEvent?.slug}
+        eventName={qrEvent?.name}
+        isDraft={qrEvent?.status === 'DRAFT'}
+      />
     </>
   );
 };
