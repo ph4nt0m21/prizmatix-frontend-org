@@ -1,5 +1,8 @@
 export const PUBLIC_EVENT_BASE_URL = 'https://www.prizmatix.nz/events';
 
+/** Public help article explaining every Prizmatix fee. */
+export const FEES_HELP_URL = 'https://www.prizmatix.nz/fees';
+
 /** Public customer-facing URL for an event (slug preferred, id fallback). */
 export const getPublicEventUrl = (event = {}) => {
   const publicPath = event.slug || event.id;
