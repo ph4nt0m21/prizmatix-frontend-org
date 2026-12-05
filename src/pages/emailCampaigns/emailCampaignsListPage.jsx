@@ -279,6 +279,27 @@ const campaignStatus = (c) => {
   return { label: 'Draft', className: styles.statusDraft };
 };
 
+// Rates arrive as 0..1 (or null before anything is known).
+const formatRate = (rate) => {
+  if (rate === null || rate === undefined || Number.isNaN(Number(rate))) return '\u2014';
+  const pct = Number(rate) * 100;
+  if (pct > 0 && pct < 1) return '<1%';
+  return `${Math.round(pct)}%`;
+};
+
+const OPENS_NOTE =
+  'Opens are approximate: some mail apps load images automatically, which can count as an open.';
+
+const engagementTitle = (stats) => {
+  const lines = [];
+  if (stats?.deliveredCount != null) lines.push(`Delivered: ${stats.deliveredCount}`);
+  if (stats?.uniqueOpens != null) lines.push(`Opened: ${stats.uniqueOpens}`);
+  if (stats?.uniqueClicks != null) lines.push(`Clicked: ${stats.uniqueClicks}`);
+  if (stats?.unsubscribes) lines.push(`Unsubscribed: ${stats.unsubscribes}`);
+  lines.push(OPENS_NOTE);
+  return lines.join('\n');
+};
+
 const EmailCampaignsListPage = () => {
   const navigate = useNavigate();
   const [campaigns, setCampaigns] = useState([]);
@@ -391,6 +412,23 @@ const EmailCampaignsListPage = () => {
         const status = campaignStatus(row.original);
         return <span className={`${styles.statusBadge} ${status.className}`}>{status.label}</span>;
       },
+    },
+    {
+      id: 'engagement',
+      accessorFn: (row) => (row.sent ? row.stats?.openRate ?? -1 : -2),
+      header: 'Engagement',
+      enableSorting: true,
+      cell: ({ row }) => {
+        const c = row.original;
+        if (!c.sent) return <span className={styles.engagementEmpty}>{'\u2014'}</span>;
+        const stats = c.stats || {};
+        return (
+          <span className={styles.engagement} title={engagementTitle(stats)}>
+            {formatRate(stats.openRate)} opened · {formatRate(stats.clickRate)} clicked
+          </span>
+        );
+      },
+      meta: { cellClassName: styles.engagementCell },
     },
     {
       id: 'createdAt',
@@ -577,7 +615,7 @@ const EmailCampaignsListPage = () => {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan="5" style={{ textAlign: 'center', padding: '2rem' }}>
+                  <td colSpan={columns.length} style={{ textAlign: 'center', padding: '2rem' }}>
                     Loading campaigns...
                   </td>
                 </tr>

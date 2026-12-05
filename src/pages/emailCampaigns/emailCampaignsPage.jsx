@@ -633,7 +633,7 @@
 
 // export default EmailCampaignsPage;
 import React, { useState, useEffect, useRef } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import DatePicker from "react-datepicker";
 import Select from "react-select";
 import { toast } from "react-toastify";
@@ -655,6 +655,8 @@ import {
   UpdateEmailCampaignAPI,
   SendTestEmailCampaignAPI,
   UploadEmailCampaignAttachmentsAPI,
+  GetAudienceTagsAPI,
+  GetAudienceRecipientCountAPI,
 } from "../../services/allApis";
 
 import { getUserData } from "../../utils/authUtil";
@@ -675,6 +677,15 @@ const DECORATORS = [
   "@LastName",
   "@OrderNumber",
 ];
+
+// Who a campaign goes to. EVENT_BUYERS is the original behaviour.
+const RECIPIENT_TYPES = [
+  { value: "EVENT_BUYERS", label: "Buyers of selected events" },
+  { value: "TAGGED_CONTACTS", label: "Contacts with tags" },
+];
+
+// Tag campaigns aren't tied to one order or event, so these decorators come out blank.
+const BLANK_FOR_TAG_CAMPAIGNS = ["@EventName", "@OrderNumber"];
 
 const PREVIEW_SAMPLE = {
   "@FirstName": "Alex",
@@ -729,6 +740,16 @@ const EmailCampaignsPage = () => {
   const [campaignSavedId, setCampaignSavedId] = useState(null);
   const [isAlreadySent, setIsAlreadySent] = useState(false);
 
+  // Audience: send to event buyers (default) or to contacts carrying chosen tags.
+  const [recipientType, setRecipientType] = useState("EVENT_BUYERS");
+  const [audienceTags, setAudienceTags] = useState([]);
+  const [audienceTagsError, setAudienceTagsError] = useState(null);
+  const [selectedTagIds, setSelectedTagIds] = useState([]);
+  const [recipientCount, setRecipientCount] = useState(null);
+  const [recipientCountLoading, setRecipientCountLoading] = useState(false);
+  const [recipientCountError, setRecipientCountError] = useState(null);
+  const isTagCampaign = recipientType === "TAGGED_CONTACTS";
+
   const MAX_FILE_SIZE_MB = 5;
 
   // ---------------- TIPTAP ----------------
@@ -773,6 +794,56 @@ const EmailCampaignsPage = () => {
   }, []);
 
   useEffect(() => {
+    GetAudienceTagsAPI()
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : [];
+        // Merge: a loaded campaign may already have added its own tags.
+        setAudienceTags((prev) => {
+          const fresh = new Set(list.map((t) => t.id));
+          return [...list, ...prev.filter((t) => !fresh.has(t.id))];
+        });
+      })
+      .catch((err) =>
+        setAudienceTagsError(apiErrorMessage(err, "We couldn't load your tags."))
+      );
+  }, []);
+
+  // Live count of who a tag campaign will reach. Debounced so picking several tags
+  // in a row makes one request; stale answers are ignored.
+  useEffect(() => {
+    if (!isTagCampaign || selectedTagIds.length === 0) {
+      setRecipientCount(null);
+      setRecipientCountError(null);
+      setRecipientCountLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setRecipientCountLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await GetAudienceRecipientCountAPI(selectedTagIds);
+        if (!cancelled) {
+          setRecipientCount(res.data || null);
+          setRecipientCountError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setRecipientCount(null);
+          setRecipientCountError(
+            apiErrorMessage(err, "We couldn't count the recipients right now.")
+          );
+        }
+      } finally {
+        if (!cancelled) setRecipientCountLoading(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isTagCampaign, selectedTagIds]);
+
+  useEffect(() => {
     if (campaignId) {
       setIsSaved(true);
       setCampaignSavedId(campaignId);
@@ -791,6 +862,21 @@ const EmailCampaignsPage = () => {
         setMessage(data.message || "");
         if (data.message) editor?.commands?.setContent(data.message);
         setSelectedEvents(data.eventIds?.map(String) || []);
+        setRecipientType(
+          data.recipientType === "TAGGED_CONTACTS" ? "TAGGED_CONTACTS" : "EVENT_BUYERS"
+        );
+        setSelectedTagIds(
+          (Array.isArray(data.tagIds) ? data.tagIds : (data.tags || []).map((t) => t.id))
+            .map(Number)
+            .filter((id) => Number.isFinite(id))
+        );
+        // Keep the campaign's own tag labels around in case the tag list loads without them.
+        if (Array.isArray(data.tags) && data.tags.length) {
+          setAudienceTags((prev) => {
+            const known = new Set(prev.map((t) => t.id));
+            return [...prev, ...data.tags.filter((t) => !known.has(t.id))];
+          });
+        }
         setSendOption(
           data.sendType &&
             ["AT", "SCHEDULE", "SCHEDULED"].includes(
@@ -846,10 +932,13 @@ const EmailCampaignsPage = () => {
       includeEventLocationAndDate: false,
       sendType: sendOption === "at" ? "SCHEDULE" : "NOW",
       scheduledAt: sendOption === "at" ? scheduledAt.toISOString() : null,
-      eventIds: selectedEvents.map(Number),
+      // Only the chosen audience is saved. The other selection stays on screen in case
+      // the organiser switches back.
+      eventIds: isTagCampaign ? [] : selectedEvents.map(Number),
+      tagIds: isTagCampaign ? selectedTagIds : [],
       sent: isSent,
       replyTo: userData?.email || "support@prizmatix.nz",
-      recipientType: "EVENT_BUYERS",
+      recipientType,
       organizationId: userData?.organizationId,
       attachments,
     };
@@ -884,9 +973,10 @@ const EmailCampaignsPage = () => {
           subject: subject || "",
           message: "",
           replyTo: getUserData()?.email || "support@prizmatix.nz",
-          recipientType: "EVENT_BUYERS",
+          recipientType,
           sent: false,
           eventIds: [],
+          tagIds: isTagCampaign ? selectedTagIds : [],
           organizationId: getUserData()?.organizationId,
         };
         const res = await CreateEmailCampaignAPI(draftPayload);
@@ -964,7 +1054,14 @@ const EmailCampaignsPage = () => {
   };
 
   const handleSend = async () => {
-    if (selectedEvents.length === 0) {
+    if (isTagCampaign) {
+      if (selectedTagIds.length === 0) {
+        return toast.error("Choose at least one tag before sending.");
+      }
+      if (recipientCount && Number(recipientCount.eligible) === 0) {
+        return toast.error("Nobody with these tags can receive this campaign.");
+      }
+    } else if (selectedEvents.length === 0) {
       return toast.error("Select at least one event before sending.");
     }
 
@@ -1051,6 +1148,36 @@ const EmailCampaignsPage = () => {
 
   const eventOptions = events.map((e) => ({ value: e.id, label: e.name }));
 
+  const tagOptions = [...audienceTags]
+    .sort((a, b) => String(a.label).localeCompare(String(b.label)))
+    .map((t) => ({ value: Number(t.id), label: t.label, count: t.contactCount }));
+
+  const renderRecipientCount = () => {
+    if (recipientCountLoading && !recipientCount) return "Counting recipients…";
+    if (recipientCountError) {
+      return <span className={styles.recipientCountError}>{recipientCountError}</span>;
+    }
+    if (!recipientCount) return null;
+    const eligible = Number(recipientCount.eligible) || 0;
+    const unsubscribed = Number(recipientCount.unsubscribed) || 0;
+    const otherSkipped = Math.max(
+      0,
+      (Number(recipientCount.matching) || 0) - eligible - unsubscribed
+    );
+    const parts = [
+      `${eligible.toLocaleString("en-NZ")} ${eligible === 1 ? "contact" : "contacts"} will receive this`,
+    ];
+    if (unsubscribed > 0) {
+      parts.push(
+        `${unsubscribed.toLocaleString("en-NZ")} unsubscribed ${unsubscribed === 1 ? "is" : "are"} skipped`
+      );
+    }
+    if (otherSkipped > 0) {
+      parts.push(`${otherSkipped.toLocaleString("en-NZ")} more can't be emailed`);
+    }
+    return parts.join(" · ");
+  };
+
   // The editor's own output, so it can only hold the formatting the editor allows.
   // Only the sample values come from elsewhere, and those are escaped.
   const buildPreviewHtml = () => {
@@ -1062,6 +1189,11 @@ const EmailCampaignsPage = () => {
       "@EventName": firstEvent?.label || "Your event",
       "@OrganiserName": getUserData()?.organizationName || "Your organisation",
     };
+    if (isTagCampaign) {
+      BLANK_FOR_TAG_CAMPAIGNS.forEach((token) => {
+        samples[token] = "";
+      });
+    }
     let html = (editor?.getHTML() || "").replace(/\sdata-[^=]+="[^"]*"/g, "");
     Object.entries(samples).forEach(([token, value]) => {
       html = html.split(token).join(escapeHtml(value));
@@ -1137,21 +1269,96 @@ const EmailCampaignsPage = () => {
 
           <h2 className={styles.formSubheading}>Recipients</h2>
           <div className={styles.formGroup}>
-            <label htmlFor="events">Select Event(s)</label>
-            <Select
-              inputId="events"
-              isMulti
-              options={eventOptions}
-              value={eventOptions.filter((o) =>
-                selectedEvents.includes(o.value.toString())
-              )}
-              onChange={(s) =>
-                setSelectedEvents(s.map((o) => o.value.toString()))
-              }
-              className={styles.multiSelect}
-              classNamePrefix="select"
-            />
+            <span className={styles.groupLabel} id="recipient-type-label">
+              Send to
+            </span>
+            <div
+              className={`${styles.toggleGroup} ${styles.audienceToggle}`}
+              role="radiogroup"
+              aria-labelledby="recipient-type-label"
+            >
+              {RECIPIENT_TYPES.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={recipientType === opt.value}
+                  onClick={() => setRecipientType(opt.value)}
+                  className={`${styles.toggleButton} ${
+                    recipientType === opt.value ? styles.active : ""
+                  }`}
+                  disabled={isAlreadySent}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <p className={styles.audienceNote}>
+              Every campaign email includes an unsubscribe link. People who unsubscribe are
+              skipped automatically.
+            </p>
           </div>
+
+          {isTagCampaign ? (
+            <div className={styles.formGroup}>
+              <label htmlFor="campaign-tags">Tags</label>
+              <Select
+                inputId="campaign-tags"
+                isMulti
+                options={tagOptions}
+                value={tagOptions.filter((o) => selectedTagIds.includes(o.value))}
+                onChange={(s) => setSelectedTagIds((s || []).map((o) => o.value))}
+                formatOptionLabel={(option, { context }) =>
+                  context === "menu" && option.count != null
+                    ? `${option.label} (${option.count})`
+                    : option.label
+                }
+                placeholder="Choose one or more tags"
+                noOptionsMessage={() => "No tags yet"}
+                className={styles.multiSelect}
+                classNamePrefix="select"
+                isDisabled={isAlreadySent}
+              />
+              {audienceTagsError && (
+                <p className={styles.recipientCountError}>{audienceTagsError}</p>
+              )}
+              {!audienceTagsError && audienceTags.length === 0 && (
+                <p className={styles.audienceNote}>
+                  You don&apos;t have any tags yet. Create them in{" "}
+                  <RouterLink to="/audience/tags">Audience &rsaquo; Tags</RouterLink>, or set up{" "}
+                  <RouterLink to="/audience/auto-tagging">auto-tagging</RouterLink> to tag your
+                  buyers by event.
+                </p>
+              )}
+              {selectedTagIds.length > 0 && (
+                <p className={styles.recipientCount} aria-live="polite">
+                  {renderRecipientCount()}
+                </p>
+              )}
+              {selectedTagIds.length > 1 && (
+                <p className={styles.audienceNote}>
+                  Anyone with at least one of these tags gets the email once.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className={styles.formGroup}>
+              <label htmlFor="events">Select Event(s)</label>
+              <Select
+                inputId="events"
+                isMulti
+                options={eventOptions}
+                value={eventOptions.filter((o) =>
+                  selectedEvents.includes(o.value.toString())
+                )}
+                onChange={(s) =>
+                  setSelectedEvents(s.map((o) => o.value.toString()))
+                }
+                className={styles.multiSelect}
+                classNamePrefix="select"
+              />
+            </div>
+          )}
 
           <h2 className={styles.formSubheading}>Content &amp; Design</h2>
           <div className={styles.formGroup}>
@@ -1174,6 +1381,12 @@ const EmailCampaignsPage = () => {
                 </span>
               ))}
             </p>
+            {isTagCampaign && (
+              <p className={styles.tagDecoratorNote}>
+                <code>@EventName</code> and <code>@OrderNumber</code> are left blank in emails sent
+                to tags, because those contacts aren&apos;t tied to one event or order.
+              </p>
+            )}
 
             <div className={styles.richTextEditorWrapper}>
               <Toolbar editor={editor} />

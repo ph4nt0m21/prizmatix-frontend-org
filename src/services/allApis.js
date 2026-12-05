@@ -1,4 +1,5 @@
 import apiClient from "./apiClient";
+import { getUserData } from "../utils/authUtil";
 
 // =============== AUTH APIs ===============
 
@@ -407,4 +408,110 @@ export const CreateSupportTicketAPI = async (formData) => {
   return await apiClient.post("/api/support/tickets", formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
+};
+
+// =============== AUDIENCE APIs (contacts, tags, auto-tagging) ===============
+// Every /admin/audience/* call is scoped to the signed-in organiser's organisation.
+// Tags and contacts are private to that organisation.
+
+// Builds the query params for an audience call: organizationId plus any non-empty extras.
+const audienceParams = (params = {}) => {
+  const out = { organizationId: getUserData()?.organizationId };
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') out[key] = value;
+  });
+  return out;
+};
+
+// { totalContacts, unsubscribed, tags, rules }
+export const GetAudienceSummaryAPI = async () => {
+  return await apiClient.get('/admin/audience/summary', { params: audienceParams() });
+};
+
+// filters = { search, tagId, status, includeArchived, page (0-based), size } -> Page<ContactSummary>
+export const GetAudienceContactsAPI = async (filters = {}) => {
+  return await apiClient.get('/admin/audience/contacts', { params: audienceParams(filters) });
+};
+
+export const GetAudienceContactAPI = async (contactId) => {
+  return await apiClient.get(`/admin/audience/contacts/${contactId}`, { params: audienceParams() });
+};
+
+// data = { email, firstName, lastName, phone, notes } (409 if the email is already in the audience)
+export const CreateAudienceContactAPI = async (data) => {
+  return await apiClient.post('/admin/audience/contacts', data, { params: audienceParams() });
+};
+
+// data = { firstName, lastName, phone, notes }
+export const UpdateAudienceContactAPI = async (contactId, data) => {
+  return await apiClient.put(`/admin/audience/contacts/${contactId}`, data, { params: audienceParams() });
+};
+
+export const ArchiveAudienceContactAPI = async (contactId) => {
+  return await apiClient.post(`/admin/audience/contacts/${contactId}/archive`, null, { params: audienceParams() });
+};
+
+export const RestoreAudienceContactAPI = async (contactId) => {
+  return await apiClient.post(`/admin/audience/contacts/${contactId}/restore`, null, { params: audienceParams() });
+};
+
+// One-way: an unsubscribed contact can't be re-subscribed from the console.
+export const UnsubscribeAudienceContactAPI = async (contactId) => {
+  return await apiClient.post(`/admin/audience/contacts/${contactId}/unsubscribe`, null, { params: audienceParams() });
+};
+
+export const AddAudienceContactTagsAPI = async (contactId, tagIds) => {
+  return await apiClient.post(`/admin/audience/contacts/${contactId}/tags`, { tagIds }, { params: audienceParams() });
+};
+
+export const RemoveAudienceContactTagAPI = async (contactId, tagId) => {
+  return await apiClient.delete(`/admin/audience/contacts/${contactId}/tags/${tagId}`, { params: audienceParams() });
+};
+
+// Tag[] = [{ id, label, contactCount, createdAt }]
+export const GetAudienceTagsAPI = async () => {
+  return await apiClient.get('/admin/audience/tags', { params: audienceParams() });
+};
+
+export const CreateAudienceTagAPI = async (label) => {
+  return await apiClient.post('/admin/audience/tags', { label }, { params: audienceParams() });
+};
+
+export const UpdateAudienceTagAPI = async (tagId, label) => {
+  return await apiClient.put(`/admin/audience/tags/${tagId}`, { label }, { params: audienceParams() });
+};
+
+// 409 with { message } when an unsent campaign still uses the tag.
+export const DeleteAudienceTagAPI = async (tagId) => {
+  return await apiClient.delete(`/admin/audience/tags/${tagId}`, { params: audienceParams() });
+};
+
+// { matching, eligible, unsubscribed } for contacts carrying any of the given tags.
+export const GetAudienceRecipientCountAPI = async (tagIds = []) => {
+  return await apiClient.get('/admin/audience/recipient-count', {
+    params: audienceParams({ tagIds: tagIds.join(',') }),
+  });
+};
+
+// Rule[] = [{ id, eventId, eventName, ticketStructureId, ticketStructureName, tags, enabled, createdAt }]
+export const GetAutoTagRulesAPI = async () => {
+  return await apiClient.get('/admin/audience/auto-tag-rules', { params: audienceParams() });
+};
+
+// data = { eventId, ticketStructureId (nullable), tagIds, enabled } -> Rule (with contactsTagged)
+export const CreateAutoTagRuleAPI = async (data) => {
+  return await apiClient.post('/admin/audience/auto-tag-rules', data, { params: audienceParams() });
+};
+
+export const UpdateAutoTagRuleAPI = async (ruleId, data) => {
+  return await apiClient.put(`/admin/audience/auto-tag-rules/${ruleId}`, data, { params: audienceParams() });
+};
+
+export const DeleteAutoTagRuleAPI = async (ruleId) => {
+  return await apiClient.delete(`/admin/audience/auto-tag-rules/${ruleId}`, { params: audienceParams() });
+};
+
+// Campaign engagement: { recipientCount, deliveredCount, uniqueOpens, uniqueClicks, openRate, clickRate, unsubscribes }
+export const GetEmailCampaignStatsAPI = async (campaignId) => {
+  return await apiClient.get(`/admin/email-campaigns/${campaignId}/stats`);
 };

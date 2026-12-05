@@ -30,6 +30,11 @@ import CampaignsDefault from '../../assets/icons/Campaigns-Default.svg';
 import CampaignsHover from '../../assets/icons/Campaigns-Hover.svg';
 import CampaignsActive from '../../assets/icons/Campaigns-Active.svg';
 
+// Audience Icons (3 states)
+import AudienceDefault from '../../assets/icons/Audience-Default.svg';
+import AudienceHover from '../../assets/icons/Audience-Hover.svg';
+import AudienceActive from '../../assets/icons/Audience-Active.svg';
+
 // Help Icons (for bottom action) (added 3-state files)
 import HelpDefault from '../../assets/icons/Help-default.svg';
 import HelpHover from '../../assets/icons/Help-Hover.svg';
@@ -145,6 +150,14 @@ const SideNavBar = ({ isMobileSidebarOpen, toggleMobileSidebar }) => {
             defaultIcon: CampaignsDefault,
             hoverIcon: CampaignsHover,
             activeIcon: CampaignsActive,
+          },
+          {
+            id: 'audience',
+            path: '/audience',
+            label: 'Audience',
+            defaultIcon: AudienceDefault,
+            hoverIcon: AudienceHover,
+            activeIcon: AudienceActive,
           },
         ]
       : []),
