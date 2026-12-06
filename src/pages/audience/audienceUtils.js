@@ -11,7 +11,7 @@ export const MARKETING_STATUS_HINTS = {
   NOT_ESTABLISHED: 'Buying a ticket is not marketing consent. This person hasn’t said yes or no to marketing emails.',
   SUBSCRIBED: 'This person has agreed to receive marketing emails.',
   UNSUBSCRIBED: 'This person opted out. They won\u2019t receive campaign emails, and they can\u2019t be re-subscribed from the console.',
-  SUPPRESSED: 'Campaign emails to this address are blocked, for example after a bounce or a spam report.',
+  SUPPRESSED: 'Campaign emails to this address are blocked.',
 };
 
 export const CONTACT_SOURCE_LABELS = {
