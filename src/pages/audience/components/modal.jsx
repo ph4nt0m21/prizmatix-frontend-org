@@ -40,6 +40,7 @@ const Modal = ({
     styles.modal,
     variant === 'small' ? styles.modalSmall : '',
     variant === 'drawer' ? styles.drawer : '',
+    variant === 'wide' ? styles.modalWide : '',
   ].join(' ');
 
   return (
@@ -79,7 +80,7 @@ Modal.propTypes = {
   onClose: PropTypes.func.isRequired,
   children: PropTypes.node,
   footer: PropTypes.node,
-  variant: PropTypes.oneOf(['default', 'small', 'drawer']),
+  variant: PropTypes.oneOf(['default', 'small', 'drawer', 'wide']),
   busy: PropTypes.bool,
   labelId: PropTypes.string,
   // Set while a dialog is stacked on top, so Escape only closes the top one.

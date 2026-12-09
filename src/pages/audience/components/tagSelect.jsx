@@ -2,6 +2,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import Select from 'react-select';
 import CreatableSelect from 'react-select/creatable';
+import { tagChipStyle } from '../audienceUtils';
 
 // The menu is portalled to <body> so it isn't clipped by scrolling modals, which means
 // it can't be styled through a parent class; these inline styles keep it on-brand.
@@ -22,13 +23,30 @@ export const selectStyles = {
     backgroundColor: state.isSelected ? '#7c3aed' : state.isFocused ? '#f5f3ff' : '#fff',
     color: state.isSelected ? '#fff' : '#111827',
   }),
-  multiValue: (base) => ({ ...base, backgroundColor: '#ede9fe', borderRadius: 6 }),
-  multiValueLabel: (base) => ({ ...base, color: '#5b21b6' }),
+  // Tag options carry their colour, so selected tags look like the chips elsewhere.
+  multiValue: (base, { data }) => {
+    const tint = tagChipStyle(data?.color);
+    return { ...base, backgroundColor: tint?.backgroundColor || '#ede9fe', borderRadius: 6 };
+  },
+  multiValueLabel: (base, { data }) => ({ ...base, color: tagChipStyle(data?.color)?.color || '#5b21b6' }),
   multiValueRemove: (base) => ({ ...base, color: '#6b21a8', ':hover': { backgroundColor: '#ddd6fe', color: '#4c1d95' } }),
   placeholder: (base) => ({ ...base, color: '#9ca3af' }),
 };
 
-export const toTagOption = (tag) => ({ value: tag.id, label: tag.label });
+export const toTagOption = (tag) => ({ value: tag.id, label: tag.label, color: tag.color || null });
+
+const formatTagOption = (option, { context }) =>
+  context === 'menu' && option.color ? (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      <span
+        aria-hidden="true"
+        style={{ width: 10, height: 10, borderRadius: '50%', background: option.color, flexShrink: 0 }}
+      />
+      {option.label}
+    </span>
+  ) : (
+    option.label
+  );
 
 /**
  * Multi-select of the organisation's tags. With `creatable`, typing a name that doesn't exist
@@ -59,6 +77,7 @@ const TagSelect = ({
     menuPlacement: 'auto',
     noOptionsMessage: () => noOptionsMessage,
     classNamePrefix: 'rs',
+    formatOptionLabel: formatTagOption,
   };
 
   if (creatable) {

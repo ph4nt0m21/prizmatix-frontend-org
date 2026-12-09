@@ -9,28 +9,38 @@ import {
   UnsubscribeAudienceContactAPI,
   AddAudienceContactTagsAPI,
   RemoveAudienceContactTagAPI,
+  RecordAudienceContactConsentAPI,
 } from '../../../services/allApis';
 import LoadingSpinner from '../../../components/common/loadingSpinner/loadingSpinner';
 import Modal from './modal';
 import ConfirmDialog from './confirmDialog';
 import StatusBadge from './statusBadge';
+import SendableBadge from './sendableBadge';
+import TagChip from './tagChip';
 import TagSelect from './tagSelect';
+import { AccountMarkers } from './contactMarkers';
 import {
   MARKETING_STATUS_HINTS,
+  apiErrorCode,
   apiErrorMessage,
+  consentDescription,
   contactName,
   formatDate,
+  formatDateTime,
   formatMoney,
   isAutoTag,
   plural,
+  sendabilityExplanation,
   sourceLabel,
 } from '../audienceUtils';
 import styles from '../audience.module.scss';
 
-const EDITABLE = ['firstName', 'lastName', 'phone', 'notes'];
+const EDITABLE = ['firstName', 'lastName', 'phone', 'location', 'notes'];
+const MAX_CONSENT_NOTE = 255;
+const HISTORY_PREVIEW = 8;
 const toForm = (c) => Object.fromEntries(EDITABLE.map((k) => [k, c?.[k] ?? '']));
 
-/** Side panel for one contact: details, tags, purchases, archive and unsubscribe. */
+/** Side panel for one contact: details, consent, tags, purchases, history, archive and unsubscribe. */
 const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
   const [contact, setContact] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -39,6 +49,11 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
   const [busy, setBusy] = useState(null); // which action is running
   const [tagsToAdd, setTagsToAdd] = useState([]);
   const [confirmUnsubscribe, setConfirmUnsubscribe] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [consentNote, setConsentNote] = useState('');
+  const [consentError, setConsentError] = useState(null);
+  const [consentBlocked, setConsentBlocked] = useState(false);
+  const [showAllHistory, setShowAllHistory] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -107,6 +122,34 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
     if (ok) setConfirmUnsubscribe(false);
   };
 
+  const handleRecordConsent = async () => {
+    const note = consentNote.trim();
+    if (!note) {
+      setConsentError('Add a short note about how they agreed, for example “Signed up at the door”.');
+      return;
+    }
+    setBusy('consent');
+    setConsentError(null);
+    try {
+      const res = await RecordAudienceContactConsentAPI(contactId, note);
+      if (res?.data) setContact(res.data);
+      toast.success('Consent recorded');
+      setConsentOpen(false);
+      setConsentNote('');
+      onChanged();
+    } catch (err) {
+      // 409 CONSENT_PROTECTED: they unsubscribed or are blocked. Show why and refresh the status.
+      setConsentError(apiErrorMessage(err, 'We couldn’t record consent. Please try again.'));
+      if (apiErrorCode(err) === 'CONSENT_PROTECTED') {
+        setConsentBlocked(true);
+        load();
+        onChanged();
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const availableTags = useMemo(() => {
     const onContact = new Set((contact?.tags || []).map((t) => t.id));
     return tags.filter((t) => !onContact.has(t.id));
@@ -116,6 +159,12 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
   const status = contact?.marketingStatus;
   const canUnsubscribe = status === 'NOT_ESTABLISHED' || status === 'SUBSCRIBED';
   const purchases = contact?.purchases || [];
+  const history = useMemo(
+    () =>
+      [...(contact?.history || [])].sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))),
+    [contact]
+  );
+  const consentText = consentDescription(contact);
 
   const setField = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
@@ -147,26 +196,49 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
           </div>
         )}
 
+        <AccountMarkers contact={contact} />
+
         <section className={styles.section}>
           <h3>Marketing emails</h3>
           <div className={styles.statusRow}>
             <StatusBadge status={status} />
+            {/* The reason would only repeat the status (e.g. Unsubscribed twice). */}
+            {contact.sendBlockReason !== status && <SendableBadge contact={contact} />}
             {status === 'UNSUBSCRIBED' && contact.unsubscribedAt && (
               <span className={styles.note}>since {formatDate(contact.unsubscribedAt)}</span>
             )}
           </div>
-          <p className={styles.note}>{MARKETING_STATUS_HINTS[status] || ''}</p>
-          {canUnsubscribe && (
-            <button
-              type="button"
-              className={`${styles.ghostButton} ${styles.dangerText}`}
-              style={{ marginTop: 8, paddingLeft: 0 }}
-              onClick={() => setConfirmUnsubscribe(true)}
-              disabled={Boolean(busy)}
-            >
-              Mark as unsubscribed
-            </button>
+          {consentText && <p className={styles.consentLine}>{consentText}</p>}
+          {contact.sendable !== undefined && contact.sendable !== null && (
+            <p className={styles.sendabilityLine}>{sendabilityExplanation(contact)}</p>
           )}
+          <p className={styles.note}>{MARKETING_STATUS_HINTS[status] || ''}</p>
+          <div className={styles.inlineActions}>
+            {status === 'NOT_ESTABLISHED' && (
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => {
+                  setConsentError(null);
+                  setConsentBlocked(false);
+                  setConsentOpen(true);
+                }}
+                disabled={Boolean(busy)}
+              >
+                Record consent
+              </button>
+            )}
+            {canUnsubscribe && (
+              <button
+                type="button"
+                className={`${styles.ghostButton} ${styles.dangerText}`}
+                onClick={() => setConfirmUnsubscribe(true)}
+                disabled={Boolean(busy)}
+              >
+                Mark as unsubscribed
+              </button>
+            )}
+          </div>
         </section>
 
         <section className={styles.section}>
@@ -181,9 +253,22 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
               <input id="contact-last-name" className={styles.input} value={form.lastName} onChange={setField('lastName')} />
             </div>
           </div>
-          <div className={styles.field}>
-            <label htmlFor="contact-phone">Phone</label>
-            <input id="contact-phone" className={styles.input} type="tel" value={form.phone} onChange={setField('phone')} />
+          <div className={styles.fieldRow}>
+            <div className={styles.field}>
+              <label htmlFor="contact-phone">Phone</label>
+              <input id="contact-phone" className={styles.input} type="tel" value={form.phone} onChange={setField('phone')} />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="contact-location">Location</label>
+              <input
+                id="contact-location"
+                className={styles.input}
+                value={form.location}
+                onChange={setField('location')}
+                placeholder="e.g. Auckland"
+                maxLength={120}
+              />
+            </div>
           </div>
           <div className={styles.field}>
             <label htmlFor="contact-notes">Notes</label>
@@ -220,8 +305,7 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
           {contact.tags?.length ? (
             <div className={styles.chipList}>
               {contact.tags.map((tag) => (
-                <span key={tag.id} className={styles.chip} title={isAutoTag(tag) ? 'Added automatically by an auto-tagging rule' : undefined}>
-                  <span>{tag.label}</span>
+                <TagChip key={tag.id} tag={tag} title={isAutoTag(tag) ? 'Added automatically by an auto-tagging rule' : tag.label}>
                   {isAutoTag(tag) && <span className={styles.autoMarker}>auto</span>}
                   <button
                     type="button"
@@ -232,7 +316,7 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
                   >
                     ×
                   </button>
-                </span>
+                </TagChip>
               ))}
             </div>
           ) : (
@@ -259,19 +343,63 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
           {purchases.length ? (
             <ul className={styles.purchaseList}>
               {purchases.map((p) => (
-                <li key={p.orderId}>
+                <li key={p.orderId} className={p.refunded ? styles.refundedPurchase : ''}>
                   <div style={{ minWidth: 0 }}>
                     <div className={styles.primaryText}>{p.eventName || 'Event'}</div>
                     <div className={styles.purchaseMeta}>
                       {formatDate(p.purchasedAt)} · {plural(p.ticketCount ?? 0, 'ticket')} · Order #{p.orderId}
                     </div>
+                    {p.ticketTypes?.length > 0 && (
+                      <div className={styles.purchaseMeta}>{p.ticketTypes.join(', ')}</div>
+                    )}
                   </div>
-                  <div className={styles.purchaseTotal}>{formatMoney(p.total)}</div>
+                  <div className={styles.purchaseTotal}>
+                    {formatMoney(p.total)}
+                    {p.refunded && (
+                      <div>
+                        <span className={`${styles.badge} ${styles.refundedBadge}`}>Refunded</span>
+                      </div>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
           ) : (
             <p className={styles.note}>No purchases yet.</p>
+          )}
+        </section>
+
+        <section className={styles.section}>
+          <h3>History</h3>
+          {history.length ? (
+            <>
+              <ol className={styles.historyList}>
+                {(showAllHistory ? history : history.slice(0, HISTORY_PREVIEW)).map((h, i) => (
+                  // History entries have no id; time + position is stable for one load.
+                  // eslint-disable-next-line react/no-array-index-key
+                  <li key={`${h.at}-${i}`}>
+                    <div className={styles.historyAction}>{h.action}</div>
+                    {h.detail && <div className={styles.historyDetail}>{h.detail}</div>}
+                    <div className={styles.historyMeta}>
+                      {formatDateTime(h.at)}
+                      {h.actor ? ` · ${h.actor}` : ''}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              {history.length > HISTORY_PREVIEW && (
+                <button
+                  type="button"
+                  className={styles.linkButton}
+                  style={{ marginTop: 8 }}
+                  onClick={() => setShowAllHistory((v) => !v)}
+                >
+                  {showAllHistory ? 'Show less' : `Show all ${history.length}`}
+                </button>
+              )}
+            </>
+          ) : (
+            <p className={styles.note}>Nothing recorded yet.</p>
           )}
         </section>
       </>
@@ -287,7 +415,7 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
         subtitle={contact && name ? contact.email : null}
         onClose={onClose}
         busy={busy === 'save'}
-        escapeDisabled={confirmUnsubscribe}
+        escapeDisabled={confirmUnsubscribe || consentOpen}
         footer={
           contact && (
             <>
@@ -324,6 +452,41 @@ const ContactDetailModal = ({ contactId, tags, onClose, onChanged }) => {
             <strong>This can&rsquo;t be undone from the console.</strong> Use this when someone asks you
             directly to stop emailing them.
           </p>
+        </ConfirmDialog>
+      )}
+
+      {consentOpen && (
+        <ConfirmDialog
+          title="Record marketing consent"
+          confirmLabel="Record consent"
+          busy={busy === 'consent'}
+          confirmDisabled={consentBlocked}
+          error={consentError}
+          onConfirm={handleRecordConsent}
+          onCancel={() => setConsentOpen(false)}
+        >
+          <p style={{ marginTop: 0, marginBottom: 14 }}>
+            Only do this if {contact?.email} has told you they want marketing emails from you. Their status
+            becomes &ldquo;Subscribed&rdquo;.
+          </p>
+          <div className={styles.field} style={{ marginBottom: 0 }}>
+            <label htmlFor="consent-note">
+              How did they agree?<span className={styles.required}>*</span>
+            </label>
+            <input
+              id="consent-note"
+              className={styles.input}
+              value={consentNote}
+              maxLength={MAX_CONSENT_NOTE}
+              onChange={(e) => {
+                setConsentNote(e.target.value);
+                setConsentError(null);
+              }}
+              placeholder="e.g. Signed up at the door"
+              autoFocus
+              disabled={busy === 'consent' || consentBlocked}
+            />
+          </div>
         </ConfirmDialog>
       )}
     </>

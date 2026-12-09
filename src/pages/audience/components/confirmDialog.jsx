@@ -8,8 +8,10 @@ const ConfirmDialog = ({
   title,
   children = null,
   confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
   danger = false,
   busy = false,
+  confirmDisabled = false,
   error = null,
   onConfirm,
   onCancel,
@@ -23,13 +25,13 @@ const ConfirmDialog = ({
     footer={
       <>
         <button type="button" className={styles.secondaryButton} onClick={onCancel} disabled={busy}>
-          Cancel
+          {cancelLabel}
         </button>
         <button
           type="button"
           className={danger ? styles.dangerButton : styles.primaryButton}
           onClick={onConfirm}
-          disabled={busy}
+          disabled={busy || confirmDisabled}
         >
           {busy ? 'Working…' : confirmLabel}
         </button>
@@ -45,8 +47,10 @@ ConfirmDialog.propTypes = {
   title: PropTypes.node.isRequired,
   children: PropTypes.node,
   confirmLabel: PropTypes.string,
+  cancelLabel: PropTypes.string,
   danger: PropTypes.bool,
   busy: PropTypes.bool,
+  confirmDisabled: PropTypes.bool,
   error: PropTypes.string,
   onConfirm: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,

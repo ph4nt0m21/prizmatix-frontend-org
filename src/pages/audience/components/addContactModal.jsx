@@ -9,7 +9,7 @@ import styles from '../audience.module.scss';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const AddContactModal = ({ onClose, onAdded }) => {
-  const [form, setForm] = useState({ email: '', firstName: '', lastName: '', phone: '', notes: '' });
+  const [form, setForm] = useState({ email: '', firstName: '', lastName: '', phone: '', location: '', notes: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -30,6 +30,7 @@ const AddContactModal = ({ onClose, onAdded }) => {
         firstName: form.firstName.trim() || null,
         lastName: form.lastName.trim() || null,
         phone: form.phone.trim() || null,
+        location: form.location.trim() || null,
         notes: form.notes.trim() || null,
       };
       const res = await CreateAudienceContactAPI(payload);
@@ -85,9 +86,22 @@ const AddContactModal = ({ onClose, onAdded }) => {
             <input id="add-contact-last" className={styles.input} value={form.lastName} onChange={setField('lastName')} />
           </div>
         </div>
-        <div className={styles.field}>
-          <label htmlFor="add-contact-phone">Phone</label>
-          <input id="add-contact-phone" className={styles.input} type="tel" value={form.phone} onChange={setField('phone')} />
+        <div className={styles.fieldRow}>
+          <div className={styles.field}>
+            <label htmlFor="add-contact-phone">Phone</label>
+            <input id="add-contact-phone" className={styles.input} type="tel" value={form.phone} onChange={setField('phone')} />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="add-contact-location">Location</label>
+            <input
+              id="add-contact-location"
+              className={styles.input}
+              value={form.location}
+              onChange={setField('location')}
+              placeholder="e.g. Auckland"
+              maxLength={120}
+            />
+          </div>
         </div>
         <div className={styles.field}>
           <label htmlFor="add-contact-notes">Notes</label>

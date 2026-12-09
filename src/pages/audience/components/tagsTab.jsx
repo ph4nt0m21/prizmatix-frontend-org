@@ -2,67 +2,47 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { FiEdit2, FiTrash2 } from 'react-icons/fi';
-import { CreateAudienceTagAPI, UpdateAudienceTagAPI, DeleteAudienceTagAPI } from '../../../services/allApis';
+import { FiArchive, FiEdit2, FiPlus, FiRotateCcw, FiTrash2 } from 'react-icons/fi';
+import { ArchiveAudienceTagAPI, DeleteAudienceTagAPI, RestoreAudienceTagAPI } from '../../../services/allApis';
 import LoadingSpinner from '../../../components/common/loadingSpinner/loadingSpinner';
 import ConfirmDialog from './confirmDialog';
+import TagChip from './tagChip';
+import TagModal from './tagModal';
 import { apiErrorMessage, formatDate, plural } from '../audienceUtils';
 import styles from '../audience.module.scss';
 
-const MAX_LABEL = 80;
-
 const TagsTab = ({ tags, tagsLoading, tagsError, reloadTags, onDataChanged }) => {
-  const [newLabel, setNewLabel] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState(null);
-
-  const [editingId, setEditingId] = useState(null);
-  const [editLabel, setEditLabel] = useState('');
-  const [savingEdit, setSavingEdit] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [editing, setEditing] = useState(null); // null = closed, {} = new, tag = edit
+  const [archiving, setArchiving] = useState(null); // tag id being archived/restored
 
   const [deleting, setDeleting] = useState(null); // tag pending confirmation
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
 
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    const label = newLabel.trim();
-    if (!label) return;
-    setCreating(true);
-    setCreateError(null);
-    try {
-      await CreateAudienceTagAPI(label);
-      setNewLabel('');
-      toast.success(`Tag “${label}” created`);
-      onDataChanged();
-    } catch (err) {
-      setCreateError(apiErrorMessage(err, 'We couldn’t create that tag.'));
-    } finally {
-      setCreating(false);
-    }
+  const archivedCount = tags.filter((t) => t.archived).length;
+  const visible = showArchived ? tags : tags.filter((t) => !t.archived);
+
+  const handleSaved = () => {
+    setEditing(null);
+    onDataChanged();
   };
 
-  const startEdit = (tag) => {
-    setEditingId(tag.id);
-    setEditLabel(tag.label);
-  };
-
-  const handleRename = async (tag) => {
-    const label = editLabel.trim();
-    if (!label || label === tag.label) {
-      setEditingId(null);
-      return;
-    }
-    setSavingEdit(true);
+  const handleArchiveToggle = async (tag) => {
+    setArchiving(tag.id);
     try {
-      await UpdateAudienceTagAPI(tag.id, label);
-      toast.success('Tag renamed');
-      setEditingId(null);
+      if (tag.archived) {
+        await RestoreAudienceTagAPI(tag.id);
+        toast.success(`“${tag.label}” restored`);
+      } else {
+        await ArchiveAudienceTagAPI(tag.id);
+        toast.success(`“${tag.label}” archived. Contacts keep it.`);
+      }
       onDataChanged();
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'We couldn’t rename that tag.'));
+      toast.error(apiErrorMessage(err, 'We couldn’t update that tag.'));
     } finally {
-      setSavingEdit(false);
+      setArchiving(null);
     }
   };
 
@@ -75,41 +55,12 @@ const TagsTab = ({ tags, tagsLoading, tagsError, reloadTags, onDataChanged }) =>
       setDeleting(null);
       onDataChanged();
     } catch (err) {
-      // 409 when an unsent campaign still uses the tag: keep the dialog open with the reason.
+      // 409 TAG_IN_USE (a segment or an unsent campaign uses it): keep the dialog open with the reason.
       setDeleteError(apiErrorMessage(err, 'We couldn’t delete that tag.'));
     } finally {
       setDeleteBusy(false);
     }
   };
-
-  const renderEditCell = (tag) => (
-    <form
-      className={styles.inlineForm}
-      style={{ maxWidth: 560 }}
-      onSubmit={(e) => {
-        e.preventDefault();
-        handleRename(tag);
-      }}
-    >
-      <input
-        value={editLabel}
-        maxLength={MAX_LABEL}
-        onChange={(e) => setEditLabel(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setEditingId(null);
-        }}
-        aria-label="Tag name"
-        autoFocus
-        disabled={savingEdit}
-      />
-      <button type="submit" className={styles.primaryButton} disabled={savingEdit || !editLabel.trim()}>
-        {savingEdit ? 'Saving…' : 'Save'}
-      </button>
-      <button type="button" className={styles.secondaryButton} onClick={() => setEditingId(null)} disabled={savingEdit}>
-        Cancel
-      </button>
-    </form>
-  );
 
   const contactsLink = (tag) =>
     tag.contactCount > 0 ? (
@@ -120,10 +71,38 @@ const TagsTab = ({ tags, tagsLoading, tagsError, reloadTags, onDataChanged }) =>
       <span className={styles.mutedText}>No contacts</span>
     );
 
+  const segmentsText = (tag) =>
+    tag.segmentCount > 0 ? (
+      <Link to="/audience/segments" className={styles.linkButton}>
+        {plural(tag.segmentCount, 'segment')}
+      </Link>
+    ) : (
+      <span className={styles.mutedText}>None</span>
+    );
+
+  const tagCell = (tag) => (
+    <div className={styles.tagCell}>
+      <div className={styles.chipList}>
+        <TagChip tag={tag} />
+        {tag.archived && <span className={`${styles.badge} ${styles.archivedBadge}`}>Archived</span>}
+      </div>
+      {tag.description && <div className={styles.secondaryText}>{tag.description}</div>}
+    </div>
+  );
+
   const rowActions = (tag) => (
     <div className={styles.rowActions}>
-      <button type="button" className={styles.ghostButton} onClick={() => startEdit(tag)} aria-label={`Rename ${tag.label}`}>
-        <FiEdit2 /> Rename
+      <button type="button" className={styles.ghostButton} onClick={() => setEditing(tag)} aria-label={`Edit ${tag.label}`}>
+        <FiEdit2 /> Edit
+      </button>
+      <button
+        type="button"
+        className={styles.ghostButton}
+        onClick={() => handleArchiveToggle(tag)}
+        disabled={archiving === tag.id}
+        aria-label={`${tag.archived ? 'Restore' : 'Archive'} ${tag.label}`}
+      >
+        {tag.archived ? <FiRotateCcw /> : <FiArchive />} {tag.archived ? 'Restore' : 'Archive'}
       </button>
       <button
         type="button"
@@ -157,46 +136,41 @@ const TagsTab = ({ tags, tagsLoading, tagsError, reloadTags, onDataChanged }) =>
         </div>
       );
     }
-    if (!tags.length) {
+    if (!visible.length) {
       return (
         <div className={styles.stateBox}>
-          <h3>No tags yet</h3>
+          <h3>{tags.length ? 'All your tags are archived' : 'No tags yet'}</h3>
           <p>
             Tags group your contacts, for example &ldquo;Signature Social &ndash; Wellington&rdquo; or
-            &ldquo;VIP&rdquo;. Create one above, or set up auto-tagging to tag buyers for you.
+            &ldquo;VIP&rdquo;. Create one, or set up auto-tagging to tag buyers for you.
           </p>
+          <button type="button" className={styles.primaryButton} onClick={() => setEditing({})}>
+            <FiPlus /> New tag
+          </button>
         </div>
       );
     }
     return (
       <>
         <div className={styles.tableWrapper}>
-          <table className={styles.table} style={{ minWidth: 640 }}>
+          <table className={styles.table} style={{ minWidth: 760 }}>
             <thead>
               <tr>
                 <th>Tag</th>
                 <th>Contacts</th>
+                <th>Used in</th>
                 <th>Created</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
-              {tags.map((tag) => (
-                <tr key={tag.id}>
-                  {editingId === tag.id ? (
-                    <td colSpan={4}>{renderEditCell(tag)}</td>
-                  ) : (
-                    <>
-                      <td>
-                        <span className={styles.chip}>
-                          <span>{tag.label}</span>
-                        </span>
-                      </td>
-                      <td className={styles.nowrap}>{contactsLink(tag)}</td>
-                      <td className={styles.nowrap}>{formatDate(tag.createdAt)}</td>
-                      <td>{rowActions(tag)}</td>
-                    </>
-                  )}
+              {visible.map((tag) => (
+                <tr key={tag.id} className={tag.archived ? styles.archivedRow : ''}>
+                  <td>{tagCell(tag)}</td>
+                  <td className={styles.nowrap}>{contactsLink(tag)}</td>
+                  <td className={styles.nowrap}>{segmentsText(tag)}</td>
+                  <td className={styles.nowrap}>{formatDate(tag.createdAt)}</td>
+                  <td>{rowActions(tag)}</td>
                 </tr>
               ))}
             </tbody>
@@ -204,23 +178,16 @@ const TagsTab = ({ tags, tagsLoading, tagsError, reloadTags, onDataChanged }) =>
         </div>
 
         <div className={styles.mobileList}>
-          {tags.map((tag) => (
-            <div key={tag.id} className={styles.mobileCard}>
-              {editingId === tag.id ? (
-                renderEditCell(tag)
-              ) : (
-                <>
-                  <div className={styles.mobileCardHeader}>
-                    <div>
-                      <span className={styles.chip}>
-                        <span>{tag.label}</span>
-                      </span>
-                    </div>
-                    {contactsLink(tag)}
-                  </div>
-                  <div className={styles.mobileActions}>{rowActions(tag)}</div>
-                </>
+          {visible.map((tag) => (
+            <div key={tag.id} className={`${styles.mobileCard} ${tag.archived ? styles.archivedRow : ''}`}>
+              <div className={styles.mobileCardHeader}>
+                {tagCell(tag)}
+                {contactsLink(tag)}
+              </div>
+              {tag.segmentCount > 0 && (
+                <div className={styles.secondaryText}>Used in {plural(tag.segmentCount, 'segment')}</div>
               )}
+              <div className={styles.mobileActions}>{rowActions(tag)}</div>
             </div>
           ))}
         </div>
@@ -230,29 +197,23 @@ const TagsTab = ({ tags, tagsLoading, tagsError, reloadTags, onDataChanged }) =>
 
   return (
     <div>
-      <form className={styles.inlineForm} onSubmit={handleCreate} style={{ marginBottom: createError ? 8 : 16, maxWidth: 560 }}>
-        <input
-          value={newLabel}
-          maxLength={MAX_LABEL}
-          onChange={(e) => {
-            setNewLabel(e.target.value);
-            setCreateError(null);
-          }}
-          placeholder="New tag name, e.g. Signature Social – Wellington"
-          aria-label="New tag name"
-          disabled={creating}
-        />
-        <button type="submit" className={styles.primaryButton} disabled={creating || !newLabel.trim()}>
-          {creating ? 'Creating…' : 'Create tag'}
-        </button>
-      </form>
-      {createError && (
-        <p className={styles.fieldError} role="alert">
-          {createError}
+      <div className={styles.toolbar}>
+        <p className={styles.intro} style={{ margin: 0, flex: '1 1 320px' }}>
+          Archived tags stay on the contacts that have them but can&rsquo;t be added to new rules, segments or
+          campaigns.
         </p>
-      )}
+        <label className={styles.checkboxLabel}>
+          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+          Show archived{archivedCount ? ` (${archivedCount})` : ''}
+        </label>
+        <button type="button" className={styles.primaryButton} onClick={() => setEditing({})}>
+          <FiPlus /> New tag
+        </button>
+      </div>
 
       {renderList()}
+
+      {editing && <TagModal tag={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={handleSaved} />}
 
       {deleting && (
         <ConfirmDialog
@@ -268,7 +229,7 @@ const TagsTab = ({ tags, tagsLoading, tagsError, reloadTags, onDataChanged }) =>
             {deleting.contactCount > 0
               ? `It will be removed from ${plural(deleting.contactCount, 'contact')}. The contacts themselves stay in your audience.`
               : 'No contacts have this tag.'}{' '}
-            This can&rsquo;t be undone.
+            This can&rsquo;t be undone. To keep the tag on contacts but stop using it, archive it instead.
           </p>
         </ConfirmDialog>
       )}

@@ -1,15 +1,20 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
 import { GetAudienceSummaryAPI, GetAudienceTagsAPI } from '../../services/allApis';
 import ContactsTab from './components/contactsTab';
 import TagsTab from './components/tagsTab';
 import AutoTaggingTab from './components/autoTaggingTab';
+import SegmentsTab from './components/segmentsTab';
+import ImportsTab from './components/importsTab';
+import { TagColorContext } from './components/tagChip';
 import { apiErrorMessage } from './audienceUtils';
 import styles from './audience.module.scss';
 
 const TABS = [
   { id: 'contacts', label: 'Contacts' },
   { id: 'tags', label: 'Tags' },
+  { id: 'segments', label: 'Segments' },
+  { id: 'imports', label: 'Imports' },
   { id: 'auto-tagging', label: 'Auto-tagging' },
 ];
 
@@ -36,7 +41,8 @@ const SummaryStrip = ({ summary }) => {
 
 /**
  * Audience: the organisation's contacts, their tags and the rules that tag buyers automatically.
- * The tab lives in the URL (/audience/contacts, /audience/tags, /audience/auto-tagging).
+ * The tab lives in the URL (/audience/contacts, /audience/tags, /audience/segments,
+ * /audience/imports, /audience/auto-tagging).
  */
 const AudiencePage = () => {
   const { tab } = useParams();
@@ -57,7 +63,8 @@ const AudiencePage = () => {
 
   const reloadTags = useCallback(async () => {
     try {
-      const res = await GetAudienceTagsAPI();
+      // Archived tags are loaded too: the Tags tab lists them and chips keep their colour.
+      const res = await GetAudienceTagsAPI({ includeArchived: true });
       const list = Array.isArray(res.data) ? res.data : [];
       list.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
       setTags(list);
@@ -85,11 +92,15 @@ const AudiencePage = () => {
     [reloadSummary, reloadTags]
   );
 
+  // Pickers only offer tags that aren't archived.
+  const activeTags = useMemo(() => tags.filter((t) => !t.archived), [tags]);
+  const tagColors = useMemo(() => new Map(tags.map((t) => [t.id, t.color || null])), [tags]);
+
   if (!TABS.some((t) => t.id === tab)) {
     return <Navigate to="/audience/contacts" replace />;
   }
 
-  const shared = { tags, tagsLoading, tagsError, reloadTags, onDataChanged: handleDataChanged };
+  const shared = { tags, activeTags, tagsLoading, tagsError, reloadTags, onDataChanged: handleDataChanged };
 
   return (
     <div className={styles.container}>
@@ -97,8 +108,9 @@ const AudiencePage = () => {
         <div className={styles.pageHeader}>
           <h1>Audience</h1>
           <p>
-            Everyone who has bought a ticket from you, plus anyone you add yourself. Tags are private to
-            your organisation, and a ticket purchase on its own isn&rsquo;t marketing consent.
+            Everyone who has bought a ticket from you, plus anyone you add or import yourself. Tags and
+            segments are private to your organisation, and a ticket purchase on its own isn&rsquo;t
+            marketing consent.
           </p>
         </div>
 
@@ -116,9 +128,13 @@ const AudiencePage = () => {
           ))}
         </nav>
 
-        {tab === 'contacts' && <ContactsTab {...shared} />}
-        {tab === 'tags' && <TagsTab {...shared} />}
-        {tab === 'auto-tagging' && <AutoTaggingTab {...shared} />}
+        <TagColorContext.Provider value={tagColors}>
+          {tab === 'contacts' && <ContactsTab {...shared} />}
+          {tab === 'tags' && <TagsTab {...shared} />}
+          {tab === 'segments' && <SegmentsTab {...shared} />}
+          {tab === 'imports' && <ImportsTab {...shared} />}
+          {tab === 'auto-tagging' && <AutoTaggingTab {...shared} />}
+        </TagColorContext.Provider>
       </div>
     </div>
   );
