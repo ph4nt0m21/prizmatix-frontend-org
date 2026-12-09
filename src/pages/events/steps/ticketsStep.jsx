@@ -5,6 +5,7 @@ import AnchoredActionMenu, {
   anchoredActionMenuStyles,
 } from '../../../components/common/anchoredActionMenu/anchoredActionMenu';
 import styles from './ticketsStep.module.scss';
+import { FEES_HELP_URL } from '../../../utils/eventLinkUtil';
 import OptionalLabel from '../../../components/common/optionalLabel/optionalLabel';
 import {
   describeTicketFigures,
@@ -560,7 +561,13 @@ const TicketsStep = ({
         </svg>
         <div className={styles.stepTextContainer}>
           <h2 className={styles.stepTitle}>Create Your Tickets</h2>
-          <p className={styles.stepDescription}>Manage and configure your event tickets.</p>
+          <p className={styles.stepDescription}>
+            Manage and configure your event tickets. Buyers pay the Prizmatix service fee on top of your
+            ticket price.{' '}
+            <a className={styles.feesLink} href={FEES_HELP_URL} target="_blank" rel="noopener noreferrer">
+              How fees work
+            </a>
+          </p>
         </div>
       </div>
 

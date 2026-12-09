@@ -199,6 +199,7 @@ import styles from './helpSupportModal.module.scss';
 import { toast } from 'react-toastify';
 import OptionalLabel from '../common/optionalLabel/optionalLabel';
 import { CreateSupportTicketAPI } from '../../services/allApis';
+import { FEES_HELP_URL } from '../../utils/eventLinkUtil';
 
 // --- SVG Icons ---
 
@@ -298,6 +299,12 @@ const faqs = [
     question: 'How do I create an event on Prizmatix?',
     answer:
       'You can create an event from your organiser dashboard by clicking “Create Event”. Fill in the event details, ticket types, and publish when ready.',
+  },
+  {
+    question: 'What fees does Prizmatix charge?',
+    answer:
+      'Ticket buyers pay the Prizmatix service fee (7% + $0.49 per ticket, plus GST) on top of your ticket price, so you receive the full ticket price. You only pay a processing fee when a buyer uses Afterpay (7.3% + GST) or an international card (4% + GST), deducted from your payout.',
+    link: { href: FEES_HELP_URL, label: 'See the full fee breakdown and an example' },
   },
   {
     question: 'How do I track ticket sales?',
@@ -402,6 +409,13 @@ const HelpSupportModal = ({ isOpen, onClose }) => {
                   {openFaq === index && (
                     <div className={styles.faqAnswer}>
                       <p>{faq.answer}</p>
+                      {faq.link && (
+                        <p>
+                          <a href={faq.link.href} target="_blank" rel="noopener noreferrer">
+                            {faq.link.label}
+                          </a>
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
