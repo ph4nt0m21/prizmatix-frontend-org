@@ -224,16 +224,35 @@
 // export default EmailCampaignsListPage;
 
 
-import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
   GetAllEmailCampaignsAPI,
-  DeleteEmailCampaignAPI
+  DeleteEmailCampaignAPI,
+  CancelEmailCampaignScheduleAPI,
 } from '../../services/allApis';
 import { getUserData } from '../../utils/authUtil';
 import styles from './emailCampaignsListPage.module.scss';
+import v1 from './campaignV1.module.scss';
 import { flexRender, getCoreRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
+import { CampaignAccessNotice, useCampaignEligibility } from './campaignAccess';
+import CampaignSummary from './campaignSummary';
+import {
+  apiErrorMessage,
+  campaignStatusOf,
+  fmtNum,
+  formatNzDateTime,
+  formatRate,
+  hasResults,
+  isEditableStatus,
+  OPENS_NOTE_FALLBACK,
+  parseServerDate,
+  snapshotSentence,
+  STATUS_HELP,
+  STATUS_META,
+  totalExcluded,
+} from './campaignV1Utils';
 
 // --- SVG Icons as Components ---
 const IconSearch = () => (
@@ -251,6 +270,19 @@ const IconEdit = () => (
     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
   </svg>
 );
+const IconChart = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="20" x2="18" y2="10"></line>
+    <line x1="12" y1="20" x2="12" y2="4"></line>
+    <line x1="6" y1="20" x2="6" y2="14"></line>
+  </svg>
+);
+const IconClock = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10"></circle>
+    <polyline points="12 6 12 12 16 14"></polyline>
+  </svg>
+);
 const IconDelete = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <polyline points="3 6 5 6 21 6"></polyline>
@@ -260,23 +292,75 @@ const IconDelete = () => (
   </svg>
 );
 
-const campaignStatus = (c) => {
-  if (c.sent) {
-    if (c.sendStartedAt && !c.sendFinishedAt) {
-      return { label: 'Sending...', className: styles.statusSending };
+const COLUMN_WIDTHS = {
+  campaignTitle: { width: '18%' },
+  subject: { width: '16%' },
+  status: { width: '15%' },
+  recipients: { width: '18%' },
+  engagement: { width: '12%' },
+  createdAt: { width: '13%' },
+  actions: { width: 90 },
+};
+
+const engagementTitle = (stats) => {
+  const lines = [];
+  if (stats?.deliveredCount != null) lines.push(`Delivered: ${stats.deliveredCount}`);
+  if (stats?.uniqueOpens != null) lines.push(`Opened: ${stats.uniqueOpens}`);
+  if (stats?.uniqueClicks != null) lines.push(`Clicked: ${stats.uniqueClicks}`);
+  if (stats?.unsubscribes) lines.push(`Unsubscribed: ${stats.unsubscribes}`);
+  lines.push(OPENS_NOTE_FALLBACK);
+  return lines.join('\n');
+};
+
+const StatusCell = ({ campaign }) => {
+  const status = campaignStatusOf(campaign);
+  const meta = STATUS_META[status];
+  const help =
+    status === 'BLOCKED' && campaign.blockedReason
+      ? `Kept, not sent: ${campaign.blockedReason}`
+      : STATUS_HELP[status];
+  return (
+    <div className={v1.statusCell}>
+      <span className={`${v1.statusChip} ${v1[`chip_${meta.tone}`]}`} title={help}>
+        {meta.label}
+      </span>
+      {status === 'SCHEDULED' && campaign.scheduledAt && (
+        <span className={v1.snapshotText}>{formatNzDateTime(campaign.scheduledAt)}</span>
+      )}
+      {status === 'BLOCKED' && campaign.blockedReason && (
+        <span className={v1.blockedReason} title={campaign.blockedReason}>{campaign.blockedReason}</span>
+      )}
+    </div>
+  );
+};
+
+const SnapshotCell = ({ campaign }) => {
+  const snap = campaign.snapshot;
+  if (!snap) {
+    // Campaigns sent before snapshots existed still have their sent count.
+    if (campaign.sent && campaign.recipientCount != null) {
+      const sent = campaign.recipientCount - (campaign.failedCount || 0);
+      return <span>{fmtNum(sent)} sent</span>;
     }
-    if (c.recipientCount == null) {
-      return { label: 'Sent', className: styles.statusSent };
-    }
-    const people = `${c.recipientCount} ${c.recipientCount === 1 ? 'person' : 'people'}`;
-    return c.failedCount > 0
-      ? { label: `Sent to ${c.recipientCount - c.failedCount} of ${people}`, className: styles.statusFailed }
-      : { label: `Sent to ${people}`, className: styles.statusSent };
+    return <span className={styles.engagementEmpty}>{'—'}</span>;
   }
-  if (c.scheduledAt && ['AT', 'SCHEDULE', 'SCHEDULED'].includes(String(c.sendType).toUpperCase())) {
-    return { label: 'Scheduled', className: styles.statusScheduled };
-  }
-  return { label: 'Draft', className: styles.statusDraft };
+  const excluded = totalExcluded(snap.excluded);
+  const main =
+    snap.sent === null || snap.sent === undefined
+      ? `${fmtNum(snap.final)} of ${fmtNum(snap.selected)} can be emailed`
+      : `${fmtNum(snap.sent)} sent of ${fmtNum(snap.selected)} selected`;
+  return (
+    <span title={snapshotSentence(snap)}>
+      {main}
+      {(excluded > 0 || snap.failed > 0) && (
+        <span className={v1.snapshotText}>
+          {excluded > 0 && `${fmtNum(excluded)} not emailed`}
+          {excluded > 0 && snap.failed > 0 && ' · '}
+          {snap.failed > 0 && `${fmtNum(snap.failed)} couldn't be sent`}
+        </span>
+      )}
+    </span>
+  );
 };
 
 const EmailCampaignsListPage = () => {
@@ -285,15 +369,18 @@ const EmailCampaignsListPage = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [search, setSearch] = useState('');
   const menuRef = useRef(null);
 
-  const loadCampaigns = async () => {
-    setIsLoading(true);
+  const { eligibility, loading: eligibilityLoading, error: eligibilityError, allowed, refresh: refreshEligibility } =
+    useCampaignEligibility();
+
+  const loadCampaigns = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setIsLoading(true);
     try {
       const userData = getUserData();
       if (!userData?.organizationName) {
         toast.error('Organisation name not found. Please re-login.');
-        setIsLoading(false);
         return;
       }
       const res = await GetAllEmailCampaignsAPI();
@@ -304,15 +391,23 @@ const EmailCampaignsListPage = () => {
       setCampaigns(filtered);
     } catch (err) {
       console.error('Failed to load campaigns', err);
-      toast.error('Failed to load campaigns');
+      if (!quiet) toast.error('Failed to load campaigns');
     } finally {
-      setIsLoading(false);
+      if (!quiet) setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadCampaigns();
-  }, []);
+  }, [loadCampaigns]);
+
+  // While something is queued or sending, refresh quietly so the status moves on by itself.
+  const inProgress = campaigns.some((c) => ['QUEUED', 'SENDING'].includes(campaignStatusOf(c)));
+  useEffect(() => {
+    if (!inProgress) return undefined;
+    const timer = setInterval(() => loadCampaigns({ quiet: true }), 15000);
+    return () => clearInterval(timer);
+  }, [inProgress, loadCampaigns]);
 
   // Close menu on outside click
   useEffect(() => {
@@ -327,13 +422,8 @@ const EmailCampaignsListPage = () => {
 
   const handleNewCampaign = () => navigate('/campaigns/new');
   const handleEdit = (id) => navigate(`/campaigns/${id}/edit`);
-  const handleView = (id) => navigate(`/campaigns/${id}/edit?preview=true`);
-
-  // const handleDuplicate = (id) => {
-  //   console.log("Duplicate campaign:", id);
-  //   toast.info("Duplicate functionality coming soon!");
-  //   setOpenMenuId(null);
-  // };
+  const handleView = (id) => navigate(`/campaigns/${id}/edit?step=preview`);
+  const handleResults = (id) => navigate(`/campaigns/${id}/analytics`);
 
   const handleDelete = async (id) => {
     setOpenMenuId(null);
@@ -347,10 +437,21 @@ const EmailCampaignsListPage = () => {
       await loadCampaigns();
     } catch (err) {
       console.error('Delete failed', err);
-      const data = err?.response?.data;
-      toast.error(typeof data === 'string' && data ? data : 'Failed to delete campaign');
+      toast.error(apiErrorMessage(err, 'Failed to delete campaign'));
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleCancelSchedule = async (id, status) => {
+    setOpenMenuId(null);
+    try {
+      await CancelEmailCampaignScheduleAPI(id);
+      toast.success(status === 'BLOCKED' ? 'The campaign is a draft again.' : 'Schedule cancelled. The campaign is a draft again.');
+      await loadCampaigns({ quiet: true });
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "We couldn't cancel the schedule."));
+      refreshEligibility();
     }
   };
 
@@ -359,11 +460,19 @@ const EmailCampaignsListPage = () => {
 
   useEffect(() => {
     setPagination((p) => ({ ...p, pageIndex: 0 }));
-  }, [sorting]);
+  }, [sorting, search]);
 
   useEffect(() => {
     setPagination((p) => ({ ...p, pageIndex: 0 }));
   }, [campaigns?.length]);
+
+  const visibleCampaigns = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return campaigns ?? [];
+    return (campaigns ?? []).filter((c) =>
+      `${c.campaignName || ''} ${c.subject || ''}`.toLowerCase().includes(q)
+    );
+  }, [campaigns, search]);
 
   const columns = [
     {
@@ -384,13 +493,43 @@ const EmailCampaignsListPage = () => {
     },
     {
       id: 'status',
-      accessorFn: (row) => campaignStatus(row).label,
+      accessorFn: (row) => STATUS_META[campaignStatusOf(row)].label,
       header: 'Status',
       enableSorting: true,
+      cell: ({ row }) => <StatusCell campaign={row.original} />,
+      meta: { cellClassName: styles.wrapCell },
+    },
+    {
+      id: 'recipients',
+      accessorFn: (row) => row.snapshot?.sent ?? row.snapshot?.final ?? -1,
+      header: 'Recipients',
+      enableSorting: true,
+      cell: ({ row }) => <SnapshotCell campaign={row.original} />,
+      meta: { cellClassName: styles.wrapCell },
+    },
+    {
+      id: 'engagement',
+      accessorFn: (row) => (hasResults(campaignStatusOf(row)) ? row.stats?.openRate ?? -1 : -2),
+      header: 'Engagement',
+      enableSorting: true,
       cell: ({ row }) => {
-        const status = campaignStatus(row.original);
-        return <span className={`${styles.statusBadge} ${status.className}`}>{status.label}</span>;
+        const c = row.original;
+        if (!hasResults(campaignStatusOf(c))) {
+          return <span className={styles.engagementEmpty}>{'—'}</span>;
+        }
+        const stats = c.stats || {};
+        return (
+          <RouterLink
+            to={`/campaigns/${c.id}/analytics`}
+            className={v1.engagementLink}
+            title={`${engagementTitle(stats)}\nOpen the full results.`}
+          >
+            <span>{formatRate(stats.openRate)} opened</span>
+            <span>{formatRate(stats.clickRate)} clicked</span>
+          </RouterLink>
+        );
       },
+      meta: { cellClassName: `${styles.engagementCell} ${styles.wrapCell}` },
     },
     {
       id: 'createdAt',
@@ -398,11 +537,9 @@ const EmailCampaignsListPage = () => {
       header: 'Created',
       enableSorting: true,
       sortingFn: (rowA, rowB) => {
-        const a = new Date(rowA.original.createdAt ?? '').getTime();
-        const b = new Date(rowB.original.createdAt ?? '').getTime();
-        const na = Number.isNaN(a) ? 0 : a;
-        const nb = Number.isNaN(b) ? 0 : b;
-        return na - nb;
+        const a = parseServerDate(rowA.original.createdAt)?.getTime() ?? 0;
+        const b = parseServerDate(rowB.original.createdAt)?.getTime() ?? 0;
+        return a - b;
       },
       cell: ({ row }) => {
         const createdAt = row.original.createdAt;
@@ -417,7 +554,7 @@ const EmailCampaignsListPage = () => {
             })
           : '';
       },
-      meta: { cellClassName: styles.dateCell },
+      meta: { cellClassName: `${styles.dateCell} ${styles.wrapCell}` },
     },
     {
       id: 'actions',
@@ -425,6 +562,8 @@ const EmailCampaignsListPage = () => {
       enableSorting: false,
       cell: ({ row }) => {
         const c = row.original;
+        const status = campaignStatusOf(c);
+        const canEdit = isEditableStatus(status);
 
         return (
           <div className={styles.actions}>
@@ -432,6 +571,7 @@ const EmailCampaignsListPage = () => {
               type="button"
               className={styles.iconButton}
               title="Preview"
+              aria-label={`Preview ${c.campaignName || 'campaign'}`}
               onClick={() => handleView(c.id)}
             >
               <IconEye />
@@ -441,6 +581,8 @@ const EmailCampaignsListPage = () => {
               type="button"
               className={styles.iconButton}
               title="More options"
+              aria-label={`More options for ${c.campaignName || 'campaign'}`}
+              aria-expanded={openMenuId === c.id}
               onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}
             >
               <IconMoreHorizontal />
@@ -448,13 +590,27 @@ const EmailCampaignsListPage = () => {
 
             {openMenuId === c.id && (
               <div className={styles.dropdownMenu} ref={menuRef}>
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  onClick={() => handleEdit(c.id)}
-                >
-                  <IconEdit /> Edit
-                </button>
+                {hasResults(status) && (
+                  <button type="button" className={styles.dropdownItem} onClick={() => handleResults(c.id)}>
+                    <IconChart /> View results
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    className={styles.dropdownItem}
+                    onClick={() => handleEdit(c.id)}
+                    disabled={!allowed}
+                    title={allowed ? undefined : 'Email campaigns are currently unavailable'}
+                  >
+                    <IconEdit /> Edit
+                  </button>
+                )}
+                {(status === 'SCHEDULED' || status === 'BLOCKED') && (
+                  <button type="button" className={styles.dropdownItem} onClick={() => handleCancelSchedule(c.id, status)}>
+                    <IconClock /> {status === 'BLOCKED' ? 'Back to draft' : 'Cancel schedule'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={`${styles.dropdownItem} ${styles.deleteItem}`}
@@ -473,7 +629,7 @@ const EmailCampaignsListPage = () => {
   ];
 
   const table = useReactTable({
-    data: campaigns ?? [],
+    data: visibleCampaigns,
     columns,
     state: { sorting, pagination },
     onSortingChange: setSorting,
@@ -490,6 +646,22 @@ const EmailCampaignsListPage = () => {
   const getColumnLabel = (column) =>
     typeof column.columnDef.header === 'string' ? column.columnDef.header : '';
 
+  const newButton = (
+    <button
+      type="button"
+      className={styles.primaryButton}
+      onClick={handleNewCampaign}
+      disabled={!allowed}
+      title={allowed ? undefined : 'Email campaigns are currently unavailable'}
+    >
+      + New Email Campaign
+    </button>
+  );
+
+  const accessNotice = (
+    <CampaignAccessNotice eligibility={eligibility} loading={eligibilityLoading} error={eligibilityError} />
+  );
+
   if (!isLoading && (!campaigns || campaigns.length === 0)) {
     return (
       <div className={styles.container}>
@@ -502,17 +674,12 @@ const EmailCampaignsListPage = () => {
               </p>
             </div>
           </div>
+          {accessNotice}
 
           <div className={styles.emptyState}>
             <h2>No Campaigns Found</h2>
             <p>Get started by creating your first email campaign.</p>
-            <button
-              type="button"
-              className={styles.primaryButton}
-              onClick={handleNewCampaign}
-            >
-              + New Email Campaign
-            </button>
+            {newButton}
           </div>
         </div>
       </div>
@@ -532,17 +699,20 @@ const EmailCampaignsListPage = () => {
           <div className={styles.right}>
             <div className={styles.searchBar}>
               <IconSearch />
-              <input type="text" />
+              <input
+                type="search"
+                aria-label="Search campaigns"
+                placeholder="Search campaigns"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
-            <button
-              type="button"
-              className={styles.primaryButton}
-              onClick={handleNewCampaign}
-            >
-              + New Email Campaign
-            </button>
+            {newButton}
           </div>
         </div>
+
+        {accessNotice}
+        <CampaignSummary />
 
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
@@ -554,7 +724,7 @@ const EmailCampaignsListPage = () => {
                     const sortingState = header.column.getIsSorted();
                     const sortIndicator =
                       sortingState === 'asc' ? ' ▲' : sortingState === 'desc' ? ' ▼' : '';
-                    const thStyle = header.column.id === 'actions' ? { width: 60 } : undefined;
+                    const thStyle = COLUMN_WIDTHS[header.column.id];
 
                     return (
                       <th
@@ -577,8 +747,14 @@ const EmailCampaignsListPage = () => {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan="5" style={{ textAlign: 'center', padding: '2rem' }}>
+                  <td colSpan={columns.length} style={{ textAlign: 'center', padding: '2rem' }}>
                     Loading campaigns...
+                  </td>
+                </tr>
+              ) : totalRows === 0 ? (
+                <tr>
+                  <td colSpan={columns.length} style={{ textAlign: 'center', padding: '2rem' }}>
+                    No campaigns match &ldquo;{search}&rdquo;.
                   </td>
                 </tr>
               ) : (

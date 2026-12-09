@@ -759,3 +759,29 @@
     font-weight: 600;
   }
 }
+/* Open and click rates for sent campaigns */
+.table .engagementCell {
+  color: #374151;
+}
+
+.engagement {
+  cursor: help;
+  border-bottom: 1px dotted #c4b5fd;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.engagementEmpty {
+  color: #9ca3af;
+}
+
+.table .wrapCell {
+  white-space: normal;
+  overflow: visible;
+}
+
+.headerRow .right .primaryButton:disabled,
+.emptyState .primaryButton:disabled {
+  background-color: #c4b5fd;
+  cursor: not-allowed;
+}

@@ -1142,3 +1142,80 @@
 }
 
 
+
+/* --- Audience choice (event buyers or tagged contacts) --- */
+.groupLabel {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 8px;
+  color: #374151;
+}
+
+.audienceToggle {
+  flex-wrap: wrap;
+
+  .toggleButton:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+
+  @media (max-width: 480px) {
+    flex-direction: column;
+
+    .toggleButton {
+      width: 100%;
+    }
+  }
+}
+
+.audienceNote {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+
+  a {
+    color: #7c3aed;
+    font-weight: 500;
+  }
+}
+
+.recipientCount {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #4c1d95;
+  background: #f5f3ff;
+  border: 1px solid #ede9fe;
+  border-radius: 6px;
+}
+
+.recipientCountError {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #b91c1c;
+}
+
+.tagDecoratorNote {
+  margin: -4px 0 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #92400e;
+
+  code {
+    font-family: inherit;
+    font-weight: 600;
+  }
+}
+
+/* --- small screens: give the step builder more room --- */
+@media (max-width: 640px) {
+  .emailCampaignsPageContainer {
+    padding: 12px;
+  }
+  .emailFormCard {
+    padding: 16px;
+  }
+}
