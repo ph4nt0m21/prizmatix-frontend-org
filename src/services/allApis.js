@@ -285,6 +285,74 @@ export const UploadEmailCampaignAttachmentsAPI = async (campaignId, formData) =>
   });
 };
 
+// =============== EMAIL CAMPAIGN V1 APIs (access, audience, scheduling, analytics) ===============
+// Errors come back as { message, code }. Create, update, schedule, send and test answer
+// 403 { code: "CAMPAIGNS_UNAVAILABLE" } when the organisation can't send campaigns right now.
+
+const campaignOrgParams = (params = {}) => {
+  const out = { organizationId: getUserData()?.organizationId };
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') out[key] = value;
+  });
+  return out;
+};
+
+// { eligible, reason, qualifyingEvent: { id, name, endAt } | null, expiresAt, message }
+export const GetEmailCampaignEligibilityAPI = async () => {
+  return await apiClient.get('/admin/email-campaigns/eligibility', { params: campaignOrgParams() });
+};
+
+// audience = { include: { allContacts, eventIds, tagIds, segmentIds, importIds },
+//              exclude: { eventIds, tagIds, segmentIds } }
+// -> { selected, excluded: { archived, invalidEmail, suppressed, unsubscribed, noConsent }, sendable, summary }
+export const PreviewEmailCampaignAudienceAPI = async (audience) => {
+  return await apiClient.post('/admin/email-campaigns/audience-preview', { audience }, {
+    params: campaignOrgParams(),
+  });
+};
+
+// scheduledAt = ISO string with offset, e.g. "2026-12-10T19:00:00+13:00" -> campaign (SCHEDULED)
+export const ScheduleEmailCampaignAPI = async (campaignId, scheduledAt) => {
+  return await apiClient.post(`/admin/email-campaigns/${campaignId}/schedule`, { scheduledAt });
+};
+
+// -> campaign (DRAFT)
+export const CancelEmailCampaignScheduleAPI = async (campaignId) => {
+  return await apiClient.post(`/admin/email-campaigns/${campaignId}/cancel-schedule`);
+};
+
+export const GetEmailCampaignAnalyticsAPI = async (campaignId) => {
+  return await apiClient.get(`/admin/email-campaigns/${campaignId}/analytics`);
+};
+
+// filter = opened | clicked | bounced | unsubscribed | failed (omit for everyone)
+export const GetEmailCampaignRecipientsAPI = async (campaignId, { page = 0, size = 25, filter } = {}) => {
+  const params = { page, size };
+  if (filter) params.filter = filter;
+  return await apiClient.get(`/admin/email-campaigns/${campaignId}/recipients`, { params });
+};
+
+export const DownloadEmailCampaignRecipientsCsvAPI = async (campaignId) => {
+  return await apiClient.get(`/admin/email-campaigns/${campaignId}/recipients.csv`, {
+    responseType: 'blob',
+  });
+};
+
+// from / to = "YYYY-MM-DD"
+export const GetEmailCampaignSummaryAPI = async (from, to) => {
+  return await apiClient.get('/admin/email-campaigns/summary', { params: campaignOrgParams({ from, to }) });
+};
+
+// Pickers for the campaign audience step. Kept here (not in the Audience block) so the two
+// screens can change independently. Segment[] and Import[] as in the audience contract.
+export const GetCampaignAudienceSegmentsAPI = async () => {
+  return await apiClient.get('/admin/audience/segments', { params: campaignOrgParams() });
+};
+
+export const GetCampaignAudienceImportsAPI = async () => {
+  return await apiClient.get('/admin/audience/imports', { params: campaignOrgParams() });
+};
+
 // =============== ORDER REISSUE EMAIL API ===============
 export const ReissueOrderEmailAPI = async (orderId) => {
   return await apiClient.post(`/api/admin/orders/${orderId}/reissue-email`);

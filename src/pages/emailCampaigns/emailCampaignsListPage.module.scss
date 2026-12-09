@@ -774,3 +774,14 @@
 .engagementEmpty {
   color: #9ca3af;
 }
+
+.table .wrapCell {
+  white-space: normal;
+  overflow: visible;
+}
+
+.headerRow .right .primaryButton:disabled,
+.emptyState .primaryButton:disabled {
+  background-color: #c4b5fd;
+  cursor: not-allowed;
+}

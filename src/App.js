@@ -20,6 +20,7 @@ import NotFoundPage from "./pages/notFound/notFoundPage";
 // NEW: Import EmailCampaignsPage
 import EmailCampaignsListPage from './pages/emailCampaigns/emailCampaignsListPage';
 import EmailCampaignsPage from './pages/emailCampaigns/emailCampaignsPage';
+import EmailCampaignAnalyticsPage from './pages/emailCampaigns/emailCampaignAnalyticsPage';
 import ReportsPage from './pages/reports/reportsPage';
 import ScannerPage from './pages/scanner/scannerPage';
 import PayoutAccountPage from './pages/payoutAccount/payoutAccountPage';
@@ -114,6 +115,7 @@ const AppContent = () => {
               <Route path="campaigns/new" element={<EmailCampaignsPage />} />
               <Route path="campaigns/:campaignId:" element={<EmailCampaignsPage />} />
               <Route path="campaigns/:campaignId/edit" element={<EmailCampaignsPage />} />
+              <Route path="campaigns/:campaignId/analytics" element={<EmailCampaignAnalyticsPage />} />
               <Route path="audience" element={<Navigate to="/audience/contacts" replace />} />
               <Route path="audience/:tab" element={<AudiencePage />} />
               <Route path="reports" element={<ReportsPage />} />
