@@ -1209,3 +1209,13 @@
     font-weight: 600;
   }
 }
+
+/* --- small screens: give the step builder more room --- */
+@media (max-width: 640px) {
+  .emailCampaignsPageContainer {
+    padding: 12px;
+  }
+  .emailFormCard {
+    padding: 16px;
+  }
+}

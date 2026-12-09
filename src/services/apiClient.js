@@ -67,7 +67,11 @@ apiClient.interceptors.response.use(
     // Note this also covers PUT /admin/profile/basic-details, /organization and /photo by
     // substring — intentional for 403, and previously the reason an expired-token save
     // failed silently instead of redirecting to login.
+    //
+    // A 403 with code CAMPAIGNS_UNAVAILABLE is a business answer (no live or recent event),
+    // not a dead session: the campaign screens show its message instead of logging out.
     const skipForcedLogout =
+      (status === 403 && error.response?.data?.code === "CAMPAIGNS_UNAVAILABLE") ||
       url.includes("/scanner/verify") ||
       (status === 403 && url.includes("/admin/profile")) ||
       isPublicAuthRequest(url);
