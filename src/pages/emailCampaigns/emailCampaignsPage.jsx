@@ -1181,7 +1181,7 @@ const EmailCampaignsPage = () => {
     setBusy(true);
     try {
       const res = await CancelEmailCampaignScheduleAPI(savedId);
-      toast.success("Schedule cancelled. The campaign is a draft again.");
+      toast.success(status === "BLOCKED" ? "The campaign is a draft again." : "Schedule cancelled. The campaign is a draft again.");
       if (res?.data?.id) applyCampaign(res.data);
       else await loadCampaign();
     } catch (err) {
@@ -1236,7 +1236,12 @@ const EmailCampaignsPage = () => {
     } else if (status === "SENT") {
       text = `This campaign was sent${campaign.sentAt ? ` on ${formatNzDateTime(campaign.sentAt)}` : ""} and can't be changed. Start a new campaign to send another email.`;
     } else if (status === "BLOCKED") {
-      text = `This campaign was kept but not sent${campaign.blockedReason ? `: ${campaign.blockedReason}` : "."}`;
+      text = `This campaign was kept but not sent${campaign.blockedReason ? `: ${campaign.blockedReason}` : "."} Move it back to drafts to change it or send it later.`;
+      actions = (
+        <button type="button" className={styles.secondaryButton} onClick={handleCancelSchedule} disabled={busy}>
+          {busy ? "Moving..." : "Back to draft"}
+        </button>
+      );
     } else if (status === "FAILED") {
       text = "Sending this campaign didn't finish. It can't be changed.";
     } else if (status === "CANCELLED") {

@@ -443,11 +443,11 @@ const EmailCampaignsListPage = () => {
     }
   };
 
-  const handleCancelSchedule = async (id) => {
+  const handleCancelSchedule = async (id, status) => {
     setOpenMenuId(null);
     try {
       await CancelEmailCampaignScheduleAPI(id);
-      toast.success('Schedule cancelled. The campaign is a draft again.');
+      toast.success(status === 'BLOCKED' ? 'The campaign is a draft again.' : 'Schedule cancelled. The campaign is a draft again.');
       await loadCampaigns({ quiet: true });
     } catch (err) {
       toast.error(apiErrorMessage(err, "We couldn't cancel the schedule."));
@@ -606,9 +606,9 @@ const EmailCampaignsListPage = () => {
                     <IconEdit /> Edit
                   </button>
                 )}
-                {status === 'SCHEDULED' && (
-                  <button type="button" className={styles.dropdownItem} onClick={() => handleCancelSchedule(c.id)}>
-                    <IconClock /> Cancel schedule
+                {(status === 'SCHEDULED' || status === 'BLOCKED') && (
+                  <button type="button" className={styles.dropdownItem} onClick={() => handleCancelSchedule(c.id, status)}>
+                    <IconClock /> {status === 'BLOCKED' ? 'Back to draft' : 'Cancel schedule'}
                   </button>
                 )}
                 <button
