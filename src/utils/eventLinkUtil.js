@@ -2,6 +2,8 @@ export const PUBLIC_EVENT_BASE_URL = 'https://www.prizmatix.nz/events';
 
 /** Public help article explaining every Prizmatix fee. */
 export const FEES_HELP_URL = 'https://www.prizmatix.nz/fees';
+export const ORGANISER_TERMS_URL = 'https://www.prizmatix.nz/organiser-terms';
+export const PRIVACY_POLICY_URL = 'https://www.prizmatix.nz/privacy';
 
 /** Public customer-facing URL for an event (slug preferred, id fallback). */
 export const getPublicEventUrl = (event = {}) => {

@@ -580,6 +580,19 @@
   }
 }
 
+.legalNote {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+  text-align: center;
+
+  a {
+    color: #7c3aed;
+    text-decoration: underline;
+  }
+}
+
 .skipButton {
   background: none;
   border: none;

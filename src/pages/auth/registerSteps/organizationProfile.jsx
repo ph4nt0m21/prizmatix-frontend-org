@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import styles from './organizationProfile.module.scss';
 import ProfilePhotoField from '../../../components/common/profilePhotoField/profilePhotoField';
 import OptionalLabel from '../../../components/common/optionalLabel/optionalLabel';
+import { ORGANISER_TERMS_URL, PRIVACY_POLICY_URL } from '../../../utils/eventLinkUtil';
 
 // Import SVG components
 import { ReactComponent as ArrowIcon } from "../../../assets/icons/arrow-icon.svg";
@@ -309,6 +310,19 @@ const OrganizationProfile = ({
                 Skip this step
               </button>
             </div>
+
+            {/* Both buttons create the account, so the notice covers both. */}
+            <p className={styles.legalNote}>
+              By creating your account, you agree to the{' '}
+              <a href={ORGANISER_TERMS_URL} target="_blank" rel="noopener noreferrer">
+                Event Organiser Terms of Use
+              </a>{' '}
+              and the{' '}
+              <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer">
+                Privacy &amp; Cookie Policy
+              </a>
+              .
+            </p>
           </form>
         </div>
         
