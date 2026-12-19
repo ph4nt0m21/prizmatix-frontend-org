@@ -14,6 +14,7 @@ import {
   VerifyQrCodeAPI,
 } from '../../services/allApis';
 import { getUserData } from '../../utils/authUtil';
+import { CHECK_IN_METHODS, newCheckInBatchId } from '../../utils/checkInUtil';
 import EventCombobox from '../../components/common/eventCombobox/eventCombobox';
 
 const SCANNER_REGION_ID = 'ticket-qr-scanner-region';
@@ -56,9 +57,12 @@ const serverMessageOf = (err) =>
 // Check one ticket in. Another scanner (or another tab) may have checked it in
 // since the list loaded; the server answers 409 then, and the ticket is in, so
 // that counts as checked in rather than as a failure.
-const checkInTicket = async (ticketId) => {
+//
+// `how` ({ method, batchId }) says which control did it. The server records it
+// with the signed-in user so the organiser can see how each ticket got in.
+const checkInTicket = async (ticketId, how) => {
   try {
-    await CheckInAttendeeAPI(ticketId);
+    await CheckInAttendeeAPI(ticketId, how);
     return 'checked-in';
   } catch (err) {
     if (err?.response?.status === 409) return 'already-checked-in';
@@ -381,13 +385,13 @@ const ScannerPage = () => {
 
   // Shared by the attendee list and the scan pop-up, so both check people in
   // the same way. Returns an error message, or null when it worked.
-  const toggleCheckIn = async (ticketId, isCurrentlyCheckedIn) => {
+  const toggleCheckIn = async (ticketId, isCurrentlyCheckedIn, method) => {
     try {
       if (isCurrentlyCheckedIn) {
         await CheckoutAttendeeAPI(ticketId);
         markCheckedOut(ticketId);
       } else {
-        await checkInTicket(ticketId);
+        await checkInTicket(ticketId, { method });
         markCheckedIn(new Set([ticketId]));
       }
       return null;
@@ -398,7 +402,8 @@ const ScannerPage = () => {
   };
 
   const handleToggleCheckIn = async (ticketId, isCurrentlyCheckedIn) => {
-    const message = await toggleCheckIn(ticketId, isCurrentlyCheckedIn);
+    // A row in the list: no QR code was scanned for it.
+    const message = await toggleCheckIn(ticketId, isCurrentlyCheckedIn, CHECK_IN_METHODS.LIST);
     if (message) setError(message);
   };
 
@@ -421,7 +426,7 @@ const ScannerPage = () => {
   const handleScanToggle = (ticketId, isCurrentlyCheckedIn) =>
     withPending([ticketId], async () => {
       setScanError(null);
-      const message = await toggleCheckIn(ticketId, isCurrentlyCheckedIn);
+      const message = await toggleCheckIn(ticketId, isCurrentlyCheckedIn, CHECK_IN_METHODS.SCAN);
       if (message) {
         setScanError(message);
       } else if (isCurrentlyCheckedIn) {
@@ -446,7 +451,9 @@ const ScannerPage = () => {
     return withPending(unchecked, async () => {
       setScanError(null);
       // allSettled, not all: one failure must not hide the ones that worked.
-      const results = await Promise.allSettled(unchecked.map((id) => checkInTicket(id)));
+      const results = await Promise.allSettled(
+        unchecked.map((id) => checkInTicket(id, { method: CHECK_IN_METHODS.ORDER_GROUP }))
+      );
       const done = new Set(unchecked.filter((_, i) => results[i].status === 'fulfilled'));
       markCheckedIn(done);
       const failed = results.filter((r) => r.status === 'rejected');
@@ -505,7 +512,9 @@ const ScannerPage = () => {
     setBulkBusy(true);
     try {
       // allSettled, not all: one failure must not hide the ones that worked.
-      const results = await Promise.allSettled(ids.map((id) => checkInTicket(id)));
+      // One batch id for the whole press, so it shows up afterwards as a single bulk check-in.
+      const how = { method: CHECK_IN_METHODS.BULK, batchId: newCheckInBatchId() };
+      const results = await Promise.allSettled(ids.map((id) => checkInTicket(id, how)));
       const done = new Set(ids.filter((_, i) => results[i].status === 'fulfilled'));
       markCheckedIn(done);
       const failed = results.filter((r) => r.status === 'rejected');

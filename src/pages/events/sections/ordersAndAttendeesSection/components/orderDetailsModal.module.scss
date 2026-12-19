@@ -329,3 +329,39 @@
   font-weight: 700;
   color: #111827;
 }
+
+/* Attendee details: who checked the attendee in or undid it, oldest first. */
+.checkInHistory {
+  padding: 10px 0 0;
+}
+
+.historyNote {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  color: #6B7280;
+}
+
+.historyList {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    border: 1px solid #F3F4F6;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    color: #111827;
+  }
+}
+
+.historyWhen {
+  font-size: 0.8rem;
+  color: #6B7280;
+}

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import styles from './ordersAndAttendeesSection.module.scss';
 import Toolbar from './components/toolbar';
 import OrdersTable from './components/ordersTable';
@@ -17,6 +17,7 @@ import { FiTag, FiUsers, FiFileText } from 'react-icons/fi';
 import AttendeesTable from './components/attendeesTable';
 import DonationNotesTable from './components/donationNotesTable';
 import { format } from 'date-fns';
+import { CHECK_IN_METHODS, checkInMethodLabel, formatCheckInTime } from '../../../../utils/checkInUtil';
 
 const OrdersAndAttendeesSection = ({ eventId }) => {
   const [activeTab, setActiveTab] = useState('Orders');
@@ -44,12 +45,13 @@ const OrdersAndAttendeesSection = ({ eventId }) => {
     endDate: '',
   });
 
-  // Always fetch attendees on mount (for stats + tab later)
-  useEffect(() => {
-    const fetchAttendees = async () => {
-      try {
-        const response = await GetEventAttendeesAPI(eventId);
-        const formattedAttendees = response.data.map((attendee, index) => ({
+  // Also called after a check-in or undo here, so "checked in by" comes from the server's record.
+  const fetchAttendees = useCallback(async () => {
+    try {
+      const response = await GetEventAttendeesAPI(eventId);
+      const formattedAttendees = response.data.map((attendee, index) => {
+        const isCheckedIn = !!attendee.checkedInAt;
+        return {
           id: attendee.ticketId || `att-${index}`,
           ticketId: attendee.ticketId,
           orderId: `#${attendee.orderId || 'N/A'}`,
@@ -57,19 +59,31 @@ const OrdersAndAttendeesSection = ({ eventId }) => {
           email: attendee.attendeeEmail || 'N/A',
           orderDate: attendee.orderDate ? format(new Date(attendee.orderDate), 'dd MMM yyyy hh:mm a') : 'N/A',
           ticketType: attendee.ticketType || 'N/A',
-          isCheckedIn: !!attendee.checkedInAt,
-        }));
-        setAttendees(formattedAttendees);
-      } catch (err) {
-        setError('Failed to fetch attendees. Please try again later.');
-        console.error(err);
-      }
-    };
+          isCheckedIn,
+          // Text columns, ready for the details pop-up and the export.
+          checkInStatus: isCheckedIn ? 'Checked In' : 'Not Checked In',
+          checkedInAtText: isCheckedIn ? formatCheckInTime(attendee.checkedInInstant) : '',
+          checkedInBy: isCheckedIn ? attendee.checkedInBy || 'Not recorded' : '',
+          checkInMethodText: isCheckedIn ? checkInMethodLabel(attendee.checkInMethod) : '',
+        };
+      });
+      setAttendees(formattedAttendees);
+      // The details pop-up shows a copy of one row: keep it in step.
+      setSelectedAttendee((current) =>
+        current ? formattedAttendees.find((a) => a.ticketId === current.ticketId) || current : current
+      );
+    } catch (err) {
+      setError('Failed to fetch attendees. Please try again later.');
+      console.error(err);
+    }
+  }, [eventId]);
 
+  // Always fetch attendees on mount (for stats + tab later)
+  useEffect(() => {
     if (eventId) {
       fetchAttendees();
     }
-  }, [eventId]);
+  }, [eventId, fetchAttendees]);
 
   useEffect(() => {
     const fetchDonationNotes = async () => {
@@ -209,15 +223,9 @@ const OrdersAndAttendeesSection = ({ eventId }) => {
 
   const handleCheckIn = async (ticketId) => {
     try {
-      await CheckInAttendeeAPI(ticketId);
-      setAttendees((current) =>
-        current.map((attendee) =>
-          attendee.ticketId === ticketId ? { ...attendee, isCheckedIn: true } : attendee
-        )
-      );
-      setSelectedAttendee((current) =>
-        current && current.ticketId === ticketId ? { ...current, isCheckedIn: true } : current
-      );
+      // From the organiser's attendee list: nothing was scanned.
+      await CheckInAttendeeAPI(ticketId, { method: CHECK_IN_METHODS.LIST });
+      await fetchAttendees();
     } catch (err) {
       console.error(err);
     }
@@ -226,14 +234,7 @@ const OrdersAndAttendeesSection = ({ eventId }) => {
   const handleCheckOut = async (ticketId) => {
     try {
       await CheckoutAttendeeAPI(ticketId);
-      setAttendees((current) =>
-        current.map((attendee) =>
-          attendee.ticketId === ticketId ? { ...attendee, isCheckedIn: false } : attendee
-        )
-      );
-      setSelectedAttendee((current) =>
-        current && current.ticketId === ticketId ? { ...current, isCheckedIn: false } : current
-      );
+      await fetchAttendees();
     } catch (err) {
       console.error(err);
     }
@@ -371,6 +372,7 @@ const OrdersAndAttendeesSection = ({ eventId }) => {
         onViewAttendee={handleViewAttendeeFromOrder}
       />
       <AttendeeDetailsModal
+        eventId={eventId}
         attendee={selectedAttendee}
         onClose={handleCloseAttendeeModal}
         onCheckIn={handleCheckIn}

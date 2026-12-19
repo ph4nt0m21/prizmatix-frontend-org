@@ -35,7 +35,7 @@ const Toolbar = ({ activeTab, searchQuery, setSearchQuery, data, currentFilters,
       ? [['Order ID', 'Name', 'Mail', 'Order Date', 'Ticket Type']]
       : isDonationNotesTab
         ? [['Order ID', 'Donator', 'Email', 'Amount', 'Notes', 'Order Date']]
-        : [['Name', 'Ticket Type', 'Status']];
+        : [['Name', 'Ticket Type', 'Status', 'Checked In At', 'Checked In By', 'Check-in Method']];
 
     const tableBody = isOrdersTab
       ? data.map(order => [
@@ -54,7 +54,10 @@ const Toolbar = ({ activeTab, searchQuery, setSearchQuery, data, currentFilters,
         : data.map(attendee => [
           attendee.name,
           attendee.ticketType,
-          attendee.isCheckedIn ? 'Checked In' : 'Not Checked In'
+          attendee.isCheckedIn ? 'Checked In' : 'Not Checked In',
+          attendee.checkedInAtText || '',
+          attendee.checkedInBy || '',
+          attendee.checkInMethodText || '',
         ]);
 
     autoTable(doc, { head: tableHead, body: tableBody });
@@ -88,7 +91,10 @@ const Toolbar = ({ activeTab, searchQuery, setSearchQuery, data, currentFilters,
       : [
         { label: "Name", key: "name" },
         { label: "Ticket Type", key: "ticketType" },
-        { label: "Status", key: "isCheckedIn" }
+        { label: "Status", key: "checkInStatus" },
+        { label: "Checked In At", key: "checkedInAtText" },
+        { label: "Checked In By", key: "checkedInBy" },
+        { label: "Check-in Method", key: "checkInMethodText" },
       ];
 
   return (
