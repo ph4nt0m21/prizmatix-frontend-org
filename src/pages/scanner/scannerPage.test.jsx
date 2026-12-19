@@ -81,16 +81,26 @@ test('Check In All shows how many it covers and checks nobody in until confirmed
   expect(within(confirm).getByText(/3 of the 4 in the list have not been checked in yet/)).toBeInTheDocument();
   expect(CheckInAttendeeAPI).not.toHaveBeenCalled();
 
+  // Second step: the button stays off until the count itself is typed.
+  const confirmButton = within(confirm).getByRole('button', { name: 'Check in 3' });
+  const field = within(confirm).getByLabelText(/Type 3 to confirm/);
+  expect(confirmButton).toBeDisabled();
+  fireEvent.change(field, { target: { value: '4' } });
+  expect(confirmButton).toBeDisabled();
+  fireEvent.submit(field);
+  expect(CheckInAttendeeAPI).not.toHaveBeenCalled();
+
   fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   expect(CheckInAttendeeAPI).not.toHaveBeenCalled();
 });
 
-test('confirming checks in exactly the people counted', async () => {
+test('typing the count and confirming checks in exactly the people counted', async () => {
   await renderAfterOneScan();
 
   fireEvent.click(screen.getByRole('button', { name: 'Check In All (3)' }));
   const confirm = await screen.findByRole('alertdialog');
+  fireEvent.change(within(confirm).getByLabelText(/Type 3 to confirm/), { target: { value: '3' } });
   fireEvent.click(within(confirm).getByRole('button', { name: 'Check in 3' }));
 
   await screen.findByText('Checked in 3 attendee(s) successfully.');
@@ -107,7 +117,9 @@ test('a partial failure reports what worked and what did not', async () => {
   await renderAfterOneScan();
 
   fireEvent.click(screen.getByRole('button', { name: 'Check In All (3)' }));
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Check in 3' }));
+  const confirm = await screen.findByRole('alertdialog');
+  fireEvent.change(within(confirm).getByLabelText(/Type 3 to confirm/), { target: { value: '3' } });
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Check in 3' }));
 
   await screen.findByText('Checked in 2, but 1 of 3 could not be checked in. Please try them again.');
   expect(screen.getByRole('button', { name: 'Check In All (1)' })).toBeInTheDocument();
