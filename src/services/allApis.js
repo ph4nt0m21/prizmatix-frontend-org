@@ -456,8 +456,23 @@ export const GetAttendeeScanner = async (eventId) => {
   });
 };
 
-export const CheckInAttendeeAPI = async (ticketId) => {
-  return await apiClient.post(`/scanner/checkin/${ticketId}`);
+// method (SCAN, ORDER_GROUP, LIST or BULK) and batchId (one per "Check In All" press) are
+// recorded with who checked the ticket in; see utils/checkInUtil.
+export const CheckInAttendeeAPI = async (ticketId, { method, batchId } = {}) => {
+  const params = {};
+  if (method) params.method = method;
+  if (batchId) params.batchId = batchId;
+  return await apiClient.post(`/scanner/checkin/${ticketId}`, null, { params });
+};
+
+// Organiser only: each "Check In All" press at the event's door (how many, by whom, when).
+export const GetBulkCheckInsAPI = async (eventId) => {
+  return await apiClient.get(`/orgDashboard/admin/events/${eventId}/bulk-check-ins`);
+};
+
+// Organiser only: every check-in and undo of one ticket (who, how, when).
+export const GetCheckInHistoryAPI = async (eventId, ticketId) => {
+  return await apiClient.get(`/orgDashboard/admin/events/${eventId}/attendees/${ticketId}/check-in-history`);
 };
 
 export const VerifyQrCodeAPI = async (data) => {

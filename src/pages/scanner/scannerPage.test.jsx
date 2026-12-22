@@ -105,6 +105,11 @@ test('typing the count and confirming checks in exactly the people counted', asy
 
   await screen.findByText('Checked in 3 attendee(s) successfully.');
   expect(CheckInAttendeeAPI.mock.calls.map(([id]) => id).sort()).toEqual([1, 2, 3]);
+  // Recorded as one bulk check-in: every ticket carries the same batch id.
+  const hows = CheckInAttendeeAPI.mock.calls.map(([, how]) => how);
+  expect(hows.every((how) => how.method === 'BULK')).toBe(true);
+  expect(hows[0].batchId).toBeTruthy();
+  expect(new Set(hows.map((how) => how.batchId)).size).toBe(1);
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Check In All' })).toBeInTheDocument();
 });
@@ -124,4 +129,25 @@ test('a partial failure reports what worked and what did not', async () => {
   await screen.findByText('Checked in 2, but 1 of 3 could not be checked in. Please try them again.');
   expect(screen.getByRole('button', { name: 'Check In All (1)' })).toBeInTheDocument();
   console.error.mockRestore();
+});
+
+test('a check-in from the scan pop-up is recorded as scanned, one from the list as not scanned', async () => {
+  render(<ScannerPage />);
+  await screen.findByText('Ana');
+  fireEvent.click(screen.getByRole('button', { name: /open scanner/i }));
+  await waitFor(() => expect(mockDecoded).toBeDefined());
+  await act(async () => {
+    await mockDecoded('Order ID: 101');
+  });
+
+  const popup = await screen.findByRole('dialog');
+  fireEvent.click(within(popup).getByRole('button', { name: /check in/i }));
+  await waitFor(() => expect(CheckInAttendeeAPI).toHaveBeenCalledWith(1, { method: 'SCAN' }));
+  fireEvent.click(within(popup).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  // Ben's row in the list below: nobody scanned his code.
+  const benRow = screen.getByRole('row', { name: /Ben/ });
+  fireEvent.click(within(benRow).getByRole('button', { name: /check in/i }));
+  await waitFor(() => expect(CheckInAttendeeAPI).toHaveBeenCalledWith(2, { method: 'LIST' }));
 });
