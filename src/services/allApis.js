@@ -465,6 +465,11 @@ export const CheckInAttendeeAPI = async (ticketId, { method, batchId } = {}) => 
   return await apiClient.post(`/scanner/checkin/${ticketId}`, null, { params });
 };
 
+// Organiser only: each "Check In All" press at the event's door (how many, by whom, when).
+export const GetBulkCheckInsAPI = async (eventId) => {
+  return await apiClient.get(`/orgDashboard/admin/events/${eventId}/bulk-check-ins`);
+};
+
 // Organiser only: every check-in and undo of one ticket (who, how, when).
 export const GetCheckInHistoryAPI = async (eventId, ticketId) => {
   return await apiClient.get(`/orgDashboard/admin/events/${eventId}/attendees/${ticketId}/check-in-history`);

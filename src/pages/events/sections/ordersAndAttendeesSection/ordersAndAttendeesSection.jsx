@@ -6,10 +6,12 @@ import OrderSummaryStats from './components/orderSummaryStats';
 import OrderDetailsModal from './components/orderDetailsModal';
 import AttendeeSummaryStats from './components/attendeeSummaryStats';
 import AttendeeDetailsModal from './components/attendeeDetailsModal';
+import BulkCheckInNotice from './components/bulkCheckInNotice';
 import {
   GetEventOrdersAPI,
   GetEventAttendeesAPI,
   GetEventDonationNotesAPI,
+  GetBulkCheckInsAPI,
   CheckInAttendeeAPI,
   CheckoutAttendeeAPI,
 } from '../../../../services/allApis';
@@ -27,6 +29,7 @@ const OrdersAndAttendeesSection = ({ eventId }) => {
 
   const [orders, setOrders] = useState([]);
   const [attendees, setAttendees] = useState([]);
+  const [bulkCheckIns, setBulkCheckIns] = useState([]);
   const [donationNotes, setDonationNotes] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -84,6 +87,24 @@ const OrdersAndAttendeesSection = ({ eventId }) => {
       fetchAttendees();
     }
   }, [eventId, fetchAttendees]);
+
+  // "Check In All" presses at the door, for the notice on the Attendees tab. The tab works
+  // without it, so a failure here is not shown as an error.
+  useEffect(() => {
+    if (!eventId) return undefined;
+    let cancelled = false;
+    GetBulkCheckInsAPI(eventId)
+      .then((response) => {
+        if (!cancelled) setBulkCheckIns(response.data || []);
+      })
+      .catch((err) => {
+        console.error('Failed to load bulk check-ins:', err);
+        if (!cancelled) setBulkCheckIns([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId]);
 
   useEffect(() => {
     const fetchDonationNotes = async () => {
@@ -314,6 +335,7 @@ const OrdersAndAttendeesSection = ({ eventId }) => {
     if (activeTab === 'Attendees') {
       return (
         <div className={styles.contentCard}>
+          <BulkCheckInNotice bulkCheckIns={bulkCheckIns} />
           <AttendeeSummaryStats attendees={attendees} />
           <AttendeesTable attendees={filteredAttendees} onAttendeeSelect={handleAttendeeSelect} />
         </div>
