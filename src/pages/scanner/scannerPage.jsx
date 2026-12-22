@@ -4,6 +4,7 @@ import styles from './scannerPage.module.scss';
 import { FiXCircle, FiCheckCircle, FiMaximize, FiUsers } from 'react-icons/fi';
 import AttendeesTable from './components/attendeesTable';
 import ScanResultModal from './components/scanResultModal';
+import CheckInAllConfirm from './components/checkInAllConfirm';
 import Toolbar from '../reports/components/toolbar';
 import {
   GetAllOrganizationEventsAPI,
@@ -108,6 +109,10 @@ const ScannerPage = () => {
   // { orderId, eventName, ids, alreadyCheckedInIds: Set, error }
   const [scanResult, setScanResult] = useState(null);
   const [pendingIds, setPendingIds] = useState(() => new Set());
+  // "Check In All" waiting for a yes: { ids, total, noun, filtered }, fixed when the button was
+  // pressed so the number confirmed is the number checked in.
+  const [bulkConfirm, setBulkConfirm] = useState(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const scanInFlightRef = useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [attendeeFilters, setAttendeeFilters] = useState({
@@ -464,30 +469,59 @@ const ScannerPage = () => {
     openScanner();
   };
 
-  const handleCheckInAll = async () => {
-    const label = listTab === 'Donators' ? 'donator' : 'attendee';
+  // Everyone listed who is not checked in yet: what "Check In All" would act on.
+  const uncheckedInList = useMemo(
+    () => filteredRows.filter((a) => !a.isCheckedIn),
+    [filteredRows]
+  );
+
+  const isListFiltered =
+    searchQuery.trim() !== '' ||
+    attendeeFilters.ticketType !== 'All' ||
+    attendeeFilters.status !== 'All' ||
+    !!attendeeFilters.startDate ||
+    !!attendeeFilters.endDate;
+
+  // Only asks. Nothing is checked in until the confirmation is accepted.
+  const handleCheckInAll = () => {
+    const noun = listTab === 'Donators' ? 'donator' : 'attendee';
+    setError(null);
+    setSuccessMessage(null);
+    if (uncheckedInList.length === 0) {
+      setSuccessMessage(`All ${noun}s are already checked in.`);
+      return;
+    }
+    setBulkConfirm({
+      ids: uncheckedInList.map((a) => a.id),
+      total: filteredRows.length,
+      noun,
+      filtered: isListFiltered,
+    });
+  };
+
+  const confirmCheckInAll = async () => {
+    if (!bulkConfirm || bulkBusy) return;
+    const { ids, noun } = bulkConfirm;
+    setBulkBusy(true);
     try {
-      const unchecked = filteredRows.filter((a) => !a.isCheckedIn);
-      if (unchecked.length === 0) {
-        setSuccessMessage(`All ${label}s are already checked in.`);
-        return;
+      // allSettled, not all: one failure must not hide the ones that worked.
+      const results = await Promise.allSettled(ids.map((id) => checkInTicket(id)));
+      const done = new Set(ids.filter((_, i) => results[i].status === 'fulfilled'));
+      markCheckedIn(done);
+      const failed = results.filter((r) => r.status === 'rejected');
+      if (failed.length > 0) {
+        console.error('Bulk check-in failed:', failed.map((r) => r.reason));
+        setError(
+          failed.length === ids.length
+            ? `Failed to check in all ${noun}s. Please try again.`
+            : `Checked in ${done.size}, but ${failed.length} of ${ids.length} could not be checked in. Please try them again.`
+        );
+      } else {
+        setSuccessMessage(`Checked in ${done.size} ${noun}(s) successfully.`);
       }
-
-      await Promise.all(unchecked.map((att) => CheckInAttendeeAPI(att.id)));
-
-      const checkedIds = new Set(unchecked.map((a) => a.id));
-      setTicketRows((current) =>
-        current.map((a) =>
-          checkedIds.has(a.id)
-            ? { ...a, isCheckedIn: true, checkedInAt: new Date().toISOString() }
-            : a
-        )
-      );
-
-      setSuccessMessage(`Checked in ${unchecked.length} ${label}(s) successfully.`);
-    } catch (err) {
-      console.error('Bulk check-in failed:', err);
-      setError(`Failed to check in all ${label}s. Please try again.`);
+    } finally {
+      setBulkBusy(false);
+      setBulkConfirm(null);
     }
   };
 
@@ -626,7 +660,7 @@ const ScannerPage = () => {
           </div>
           {hasScanned && filteredRows.length > 0 && (
             <button className={styles.checkInAllButton} onClick={handleCheckInAll}>
-              Check In All
+              Check In All{uncheckedInList.length > 0 ? ` (${uncheckedInList.length})` : ''}
             </button>
           )}
         </div>
@@ -658,6 +692,19 @@ const ScannerPage = () => {
           </>
         )}
       </div>
+
+      {bulkConfirm && (
+        <CheckInAllConfirm
+          count={bulkConfirm.ids.length}
+          total={bulkConfirm.total}
+          noun={bulkConfirm.noun}
+          eventName={events.find((e) => String(e.id) === String(selectedEventId))?.name}
+          filtered={bulkConfirm.filtered}
+          busy={bulkBusy}
+          onConfirm={confirmCheckInAll}
+          onCancel={() => setBulkConfirm(null)}
+        />
+      )}
 
       {scanResult && (
         <ScanResultModal
